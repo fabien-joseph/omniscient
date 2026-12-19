@@ -103,9 +103,16 @@ but it works on any Linux or macOS machine.
   creates `~/omniscient-knowledge` (a git repository of Markdown sheets: rules for the agent, one
   short map per project, who calls whom, reviews), Omniscient starts in it and gives Copilot CLI
   access to your projects' clones. Ask in plain words ("explore the project X", "how do returns work
-  in Y?"): the agent opens the maps, goes to the right code, answers from it, and says when a map is
-  out of date ("update the base"). Most useful for questions across several projects. The base works
+  in Y?"): the agent opens the maps, goes to the right code and answers from it. Most useful for questions across several projects. The base works
   with Copilot CLI alone too; `omniscient upgrade` brings its rules up to date
+
+- **Maps kept up to date**: Omniscient compares each map with the project's main branch on `origin`
+  (a `git fetch` and a comparison: no model, and your branch and files are left alone). It counts as
+  out of date when a file or a name it cites is gone, a new folder appeared, or much of the code
+  changed; a small change does not matter. The sidebar lists those maps, each with an **Update**
+  button. When a message names such a project, the agent is told to rely on the main branch, and the
+  map is updated in a conversation of its own. Omniscient commits the result in the base, never
+  pushes it. The update on a message needs "Commit on the default branch" in the base's Team rules
 
 ## Requirements
 

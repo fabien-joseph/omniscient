@@ -6,6 +6,7 @@ import type {
   PastSession,
   PermissionRequest,
   PlanEntry,
+  ProjectMapStatus,
   SessionGrant,
   SessionSetting,
   SlashCommand,
@@ -21,6 +22,12 @@ import type {
   QuestionStatus,
   ServerMessage,
 } from '@omniscient/shared';
+
+/** The latest `project_maps` status for the knowledge base. */
+export interface ProjectMapsState {
+  items: ProjectMapStatus[];
+  checking: boolean;
+}
 
 /** The latest `templates` answer; `n` counts them, to tell a new one. */
 export interface TemplateList {
@@ -156,6 +163,8 @@ export interface ChatState {
   accountUsage: AccountUsage | null;
   /** The conversation templates; null until asked for. */
   templates: TemplateList | null;
+  /** The knowledge base's project maps and their freshness; null before the first message. */
+  projectMaps: ProjectMapsState | null;
 }
 
 export type ChatAction =
@@ -193,6 +202,7 @@ export const initialChatState: ChatState = {
   grants: [],
   accountUsage: null,
   templates: null,
+  projectMaps: null,
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -568,6 +578,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       };
     case 'account_usage':
       return { ...state, accountUsage: message.usage };
+    case 'project_maps':
+      return { ...state, projectMaps: { items: message.items, checking: message.checking } };
     case 'past_sessions':
       return { ...state, pastSessions: { supported: message.supported, items: message.items } };
     case 'conversation_closed':

@@ -1,5 +1,8 @@
+import { existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import {
   CONVERSATION_PARAM,
   MAX_TITLE_LENGTH,
@@ -31,6 +34,7 @@ import {
 } from './copilot/index.js';
 import { expandPath, listDirectories, resolveDirectory } from './directories.js';
 import { listFiles, searchFiles } from './files.js';
+import { MapWatcher, type MapReport, type MapWatcherOptions } from './knowledge/map-watcher.js';
 import { createStaticHandler } from './static-files.js';
 import { UploadStore } from './uploads.js';
 import {
@@ -85,6 +89,10 @@ export interface AppOptions {
   sleepAfterMs?: number;
   /** How often to look for conversations to put to sleep (default 1 min). */
   sleepCheckMs?: number;
+  /** Overrides for the knowledge-base map watcher, or `null` to disable it (tests). */
+  mapWatcher?: Partial<
+    Pick<MapWatcherOptions, 'check' | 'now' | 'waitMs' | 'intervalMs' | 'env' | 'home'>
+  > | null;
 }
 
 export function createApp(config: Config, options: AppOptions = {}): App {
@@ -195,6 +203,33 @@ export function createApp(config: Config, options: AppOptions = {}): App {
           : { afterTurnMs: options.accountAfterTurnMs, minIntervalMs: 0 }),
       })
     : null;
+  const resolvedCwd = path.resolve(config.cwd);
+  const resolvedKnowledgeDir = path.resolve(config.knowledgeDir);
+  const inKnowledgeBase =
+    resolvedCwd === resolvedKnowledgeDir && isExistingDirectory(resolvedKnowledgeDir);
+  const maps =
+    inKnowledgeBase && options.mapWatcher !== null
+      ? new MapWatcher({
+          baseDir: resolvedKnowledgeDir,
+          home: options.mapWatcher?.home ?? homedir(),
+          ...(options.mapWatcher?.env !== undefined ? { env: options.mapWatcher.env } : {}),
+          log: (line) => {
+            log(`[maps] ${line}`);
+          },
+          onChange: () => {
+            broadcastMaps();
+          },
+          ...(options.mapWatcher?.check !== undefined ? { check: options.mapWatcher.check } : {}),
+          ...(options.mapWatcher?.now !== undefined ? { now: options.mapWatcher.now } : {}),
+          ...(options.mapWatcher?.waitMs !== undefined
+            ? { waitMs: options.mapWatcher.waitMs }
+            : {}),
+          ...(options.mapWatcher?.intervalMs !== undefined
+            ? { intervalMs: options.mapWatcher.intervalMs }
+            : {}),
+        })
+      : null;
+
   const decorateSettings = (settings: Parameters<typeof withPrices>[0]) =>
     withPrices(settings, modelPrices);
 
@@ -233,7 +268,26 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   ): Promise<Conversation> {
     const reload = (handlers: SessionHandlers, sessionId: string, at: string) =>
       inNewAgent(conversation, (agent) => agent.loadSession(sessionId, at, handlers));
-    const conversation: Conversation = new Conversation(decorateSettings, uploads, reload);
+    const conversationMaps =
+      maps !== null && path.resolve(cwd) === resolvedKnowledgeDir
+        ? {
+            prepare: (text: string, seen: Set<string>) => maps.prepare(text, seen),
+            sent: (report: MapReport) => {
+              const project = report.autoUpdate;
+              if (project === null) return;
+              void startMapUpdate(project).catch((error: unknown) => {
+                log(`[maps] automatic update failed for ${project}: ${errorText(error)}`);
+              });
+            },
+            settle: (update: Parameters<MapWatcher['settle']>[0]) => maps.settle(update),
+          }
+        : undefined;
+    const conversation: Conversation = new Conversation(
+      decorateSettings,
+      uploads,
+      reload,
+      conversationMaps,
+    );
     if (past) conversation.prepareResume(past);
     if (template) conversation.useTemplate(template.name, template.prompt);
     const { agent, session } = await inNewAgent(conversation, (started) =>
@@ -320,6 +374,24 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     });
   }
 
+  let mapsScheduled = false;
+
+  function projectMapsMessage(): ServerMessage | null {
+    return maps ? { type: 'project_maps', items: maps.items, checking: maps.checking } : null;
+  }
+
+  /** Sends map statuses to every tab, once per burst of changes. */
+  function broadcastMaps(): void {
+    if (!maps || mapsScheduled) return;
+    mapsScheduled = true;
+    setImmediate(() => {
+      mapsScheduled = false;
+      const message = projectMapsMessage();
+      if (!message) return;
+      for (const send of listeners) send(message);
+    });
+  }
+
   function register(conversation: Conversation): void {
     let state = conversation.summary.state;
     conversation.onChange = () => {
@@ -330,6 +402,31 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       broadcastList();
     };
     broadcastList();
+  }
+
+  /**
+   * Starts a conversation in the knowledge base to update a project's map from its main branch.
+   * Needs no attached tab: automatic background updates and sidebar clicks share this path.
+   */
+  async function startMapUpdate(project: string): Promise<Conversation> {
+    if (!maps) {
+      throw new Error('Map updates are only available in the knowledge base');
+    }
+    const note = await maps.prepareUpdate(project);
+    const name = maps.items.find((item) => item.project === project)?.name ?? project;
+    const title = `Update the map of ${name}`.slice(0, MAX_TITLE_LENGTH);
+    const promptText = `Update the knowledge base map of ${name} from its main branch.`;
+    let next: Conversation;
+    try {
+      next = await startConversation(resolvedKnowledgeDir);
+    } catch (error) {
+      void maps.settle(note.update);
+      throw error;
+    }
+    next.rename(title);
+    register(next);
+    next.sendUpdate(promptText, note);
+    return next;
   }
 
   async function handleConnection(ws: WebSocket, requestedId: string | null): Promise<void> {
@@ -545,6 +642,30 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       if (left && left !== conversation && !left.attached) endConversation(left);
     };
 
+    /**
+     * Starts a conversation in the knowledge base to update a project's map from its main branch.
+     */
+    const updateMap = async (project: string) => {
+      if (!maps) {
+        send({
+          type: 'request_error',
+          message: 'Map updates are only available in the knowledge base',
+        });
+        return;
+      }
+      let next: Conversation;
+      try {
+        next = await startMapUpdate(project);
+      } catch (error) {
+        send({ type: 'request_error', message: errorText(error) });
+        return;
+      }
+      if (closed) return;
+      const left = conversation?.isEmpty === true ? conversation : null;
+      await show(() => Promise.resolve(next));
+      if (left && left !== conversation && !left.attached) endConversation(left);
+    };
+
     /** Past sessions not open in a conversation. */
     const pastSessions = async (): Promise<PastSession[]> => {
       const all = await agents.withAgent((agent) => agent.listSessions());
@@ -678,9 +799,14 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         message.type !== 'rename_conversation' &&
         message.type !== 'search_files' &&
         message.type !== 'upload_file' &&
-        message.type !== 'discard_upload'
+        message.type !== 'discard_upload' &&
+        message.type !== 'refresh_maps'
       ) {
         refuse('The session is not ready yet', message.type === 'prompt');
+      } else if (message.type === 'refresh_maps') {
+        void maps?.refresh();
+      } else if (message.type === 'update_map') {
+        void updateMap(message.project);
       } else if (message.type === 'upload_file') {
         void upload(message);
       } else if (message.type === 'discard_upload') {
@@ -732,6 +858,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     });
 
     send(conversationList());
+    const initialMaps = projectMapsMessage();
+    if (initialMaps) send(initialMaps);
     if (account?.latest) send({ type: 'account_usage', usage: account.latest });
     const existing = requestedId === null ? undefined : conversations.get(requestedId);
     // Not taken from a tab that still shows it (a duplicated tab asks for the
@@ -754,6 +882,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
           resolve(port());
           void uploads.pruneStale().catch(() => undefined);
           account?.start();
+          maps?.start();
           loadModelPrices?.()
             .then((prices) => {
               modelPrices = prices;
@@ -767,6 +896,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     close: async () => {
       clearInterval(sleepTimer);
       account?.stop();
+      maps?.stop();
       for (const conversation of conversations.values()) conversation.end();
       conversations.clear();
       for (const client of wss.clients) client.terminate();
@@ -791,6 +921,14 @@ function rawDataToString(data: WebSocket.RawData): string {
   if (Array.isArray(data)) return Buffer.concat(data).toString('utf8');
   if (data instanceof ArrayBuffer) return Buffer.from(data).toString('utf8');
   return data.toString('utf8');
+}
+
+function isExistingDirectory(dir: string): boolean {
+  try {
+    return existsSync(dir) && statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** An invalid message that was meant as a prompt (e.g. too many images). */

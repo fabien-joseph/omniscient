@@ -41,6 +41,8 @@ export interface UseChat {
   renameConversation: (conversationId: string, title: string) => void;
   listPastSessions: () => void;
   resumeSession: (sessionId: string) => void;
+  refreshMaps: () => void;
+  updateMap: (project: string) => void;
 }
 
 export const CONVERSATION_STORAGE_KEY = 'omniscient.conversation';
@@ -249,6 +251,17 @@ export function useChat(): UseChat {
     },
     [send],
   );
+  const refreshMaps = useCallback(() => {
+    send({ type: 'refresh_maps' });
+  }, [send]);
+  const updateMap = useCallback(
+    (project: string) => {
+      if (send({ type: 'update_map', project })) {
+        dispatch({ type: 'opening', opening: { kind: 'new', cwd: null } });
+      }
+    },
+    [send],
+  );
   const cancel = useCallback(() => {
     send({ type: 'cancel' });
   }, [send]);
@@ -289,5 +302,7 @@ export function useChat(): UseChat {
     renameConversation,
     listPastSessions,
     resumeSession,
+    refreshMaps,
+    updateMap,
   };
 }

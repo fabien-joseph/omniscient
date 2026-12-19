@@ -763,3 +763,46 @@ describe('chatReducer opening a conversation', () => {
     expect(run([resume]).opening).toEqual({ kind: 'resume', sessionId: 'p1' });
   });
 });
+
+describe('project maps', () => {
+  it('starts null, updates on project_maps, and survives conversation switches', () => {
+    expect(initialChatState.projectMaps).toBeNull();
+    const items = [
+      {
+        project: 'orders',
+        name: 'Orders',
+        state: 'stale' as const,
+        reasons: ['src/orders.ts changed'],
+        ref: 'main',
+        commitRead: 'abc123',
+        changedFiles: 2,
+        fetched: true,
+        updating: false,
+      },
+    ];
+    const stored = run([server({ type: 'project_maps', items, checking: true })]);
+    expect(stored.projectMaps).toEqual({ items, checking: true });
+
+    const ready = server({
+      type: 'session_ready',
+      protocolVersion: 1,
+      conversationId: 'c2',
+      sessionId: 's2',
+      agent: null,
+      cwd: '/w',
+      settings: [],
+      capabilities: { images: false },
+    });
+    const switched = run([ready], stored);
+    expect(switched.projectMaps).toEqual({ items, checking: true });
+
+    const closed = run(
+      [server({ type: 'conversation_closed', conversationId: 'c2', reason: 'gone' })],
+      switched,
+    );
+    expect(closed.projectMaps).toEqual({ items, checking: true });
+
+    const updated = run([server({ type: 'project_maps', items: [], checking: false })], closed);
+    expect(updated.projectMaps).toEqual({ items: [], checking: false });
+  });
+});

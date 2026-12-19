@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1492,6 +1493,298 @@ describe('/clear', () => {
     });
     client.send({ type: 'cancel' });
     await client.next('turn_end');
+    client.ws.close();
+  });
+});
+
+describe('project maps', () => {
+  it('sends the map note to the mock agent but not the browser, and update_map starts a named conversation', async () => {
+    const webRoot = mkdtempSync(path.join(tmpdir(), 'omniscient-maps-test-'));
+    writeFileSync(path.join(webRoot, 'index.html'), '<h1>test</h1>');
+    const kbDir = path.join(webRoot, 'kb');
+    mkdirSync(path.join(kbDir, 'projects', 'orders'), { recursive: true });
+    writeFileSync(
+      path.join(kbDir, 'projects', 'orders', 'overview.md'),
+      '---\naliases: [Orders API]\ncommit_read: 111111111111\nreference_branch: main\n---\n\nSee `src/orders.ts`.\n',
+    );
+    writeFileSync(path.join(kbDir, 'AGENTS.md'), '# Base\n\n## Team rules\nUse pull requests.\n');
+    const gitEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+      GIT_TERMINAL_PROMPT: '0',
+      LC_ALL: 'C',
+    };
+    execFileSync('git', ['init', '-b', 'main'], { cwd: kbDir, env: gitEnv });
+    execFileSync('git', ['add', '.'], { cwd: kbDir, env: gitEnv });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: kbDir, env: gitEnv });
+
+    const config: Config = {
+      host: '127.0.0.1',
+      port: 0,
+      agent: { command: process.execPath, args: [MOCK_AGENT] },
+      cwd: kbDir,
+      cwdOrigin: 'option',
+      knowledgeDir: kbDir,
+      webRoot,
+      extraOrigins: [],
+      debug: false,
+    };
+    process.env.MOCK_AGENT_DELAY_MS = '0';
+    process.env.MOCK_AGENT_SESSIONS_DIR = path.join(webRoot, 'mock-sessions');
+
+    const app = createApp(config, {
+      log: () => undefined,
+      uploadsParent: path.join(webRoot, 'uploads'),
+      mapWatcher: {
+        home: webRoot,
+        env: gitEnv,
+        check: (map) =>
+          Promise.resolve({
+            project: map.id,
+            state: 'stale',
+            reasons: ['cited path gone: src/orders.ts'],
+            clone: path.join(webRoot, 'orders'),
+            ref: 'origin/main',
+            target: '2222222222222222222222222222222222222222',
+            commitRead: map.commitRead,
+            changedFiles: 3,
+            fetched: true,
+          }),
+      },
+    });
+    apps.push(app);
+    const port = await app.listen();
+
+    const client = connect(port);
+    await client.next('session_ready');
+    for (;;) {
+      const mapsMsg = await client.next('project_maps');
+      if (mapsMsg.items.some((item) => item.project === 'orders')) break;
+    }
+
+    // Mentioning the stale project adds the note for the agent, not the browser.
+    client.send({ type: 'prompt', text: 'Explain orders' });
+    const echoed = await client.next('user_prompt');
+    expect(echoed.text).toBe('Explain orders');
+    await client.next('turn_end');
+    const reply = client.messages
+      .map((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? m.event.text : '',
+      )
+      .join('');
+    expect(reply).toContain('<omniscient_map_check>');
+    expect(reply).toContain('orders: the map is STALE.');
+
+    // update_map starts and shows a named conversation with the clean visible prompt.
+    client.send({ type: 'update_map', project: 'orders' });
+    const updatePrompt = await client.next('user_prompt');
+    expect(updatePrompt.text).toBe(
+      'Update the knowledge base map of Orders API from its main branch.',
+    );
+    const list = await client.nextList((items) =>
+      items.some((item) => item.title === 'Update the map of Orders API'),
+    );
+    expect(list.some((item) => item.title === 'Update the map of Orders API')).toBe(true);
+    await client.next('turn_end');
+    client.ws.close();
+  });
+
+  it('starts a background update conversation without switching tabs when a message names a stale project', async () => {
+    const webRoot = mkdtempSync(path.join(tmpdir(), 'omniscient-maps-auto-'));
+    writeFileSync(path.join(webRoot, 'index.html'), '<h1>test</h1>');
+    const kbDir = path.join(webRoot, 'kb');
+    mkdirSync(path.join(kbDir, 'projects', 'orders'), { recursive: true });
+    writeFileSync(
+      path.join(kbDir, 'projects', 'orders', 'overview.md'),
+      '---\naliases: [Orders API]\ncommit_read: 111111111111\nreference_branch: main\n---\n\nSee `src/orders.ts`.\n',
+    );
+    writeFileSync(
+      path.join(kbDir, 'AGENTS.md'),
+      '# Base\n\n## Team rules\nCommit on the default branch directly.\n',
+    );
+    const gitEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+      GIT_TERMINAL_PROMPT: '0',
+      LC_ALL: 'C',
+    };
+    execFileSync('git', ['init', '-b', 'main'], { cwd: kbDir, env: gitEnv });
+    execFileSync('git', ['add', '.'], { cwd: kbDir, env: gitEnv });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: kbDir, env: gitEnv });
+
+    const config: Config = {
+      host: '127.0.0.1',
+      port: 0,
+      agent: { command: process.execPath, args: [MOCK_AGENT] },
+      cwd: kbDir,
+      cwdOrigin: 'option',
+      knowledgeDir: kbDir,
+      webRoot,
+      extraOrigins: [],
+      debug: false,
+    };
+    process.env.MOCK_AGENT_DELAY_MS = '0';
+    process.env.MOCK_AGENT_SESSIONS_DIR = path.join(webRoot, 'mock-sessions');
+
+    const app = createApp(config, {
+      log: () => undefined,
+      uploadsParent: path.join(webRoot, 'uploads'),
+      mapWatcher: {
+        home: webRoot,
+        env: gitEnv,
+        check: (map) =>
+          Promise.resolve({
+            project: map.id,
+            state: 'stale',
+            reasons: ['cited path gone: src/orders.ts'],
+            clone: path.join(webRoot, 'orders'),
+            ref: 'origin/main',
+            target: '2222222222222222222222222222222222222222',
+            commitRead: map.commitRead,
+            changedFiles: 3,
+            fetched: true,
+          }),
+      },
+    });
+    apps.push(app);
+    const port = await app.listen();
+
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    for (;;) {
+      const mapsMsg = await client.next('project_maps');
+      if (mapsMsg.items.some((item) => item.project === 'orders')) break;
+    }
+
+    client.send({ type: 'prompt', text: 'Explain orders' });
+    await expect(client.next('user_prompt')).resolves.toEqual({
+      type: 'user_prompt',
+      text: 'Explain orders',
+    });
+    await client.next('turn_end');
+    const firstReply = client.messages
+      .map((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? m.event.text : '',
+      )
+      .join('');
+    expect(firstReply).toContain('orders: the map is STALE.');
+    expect(firstReply).toContain(
+      'Only answer the user. Another conversation is updating this map right now',
+    );
+    expect(firstReply).not.toContain('The user asked for automatic updates of the base.');
+
+    // A second conversation appears in the list, while the tab stays on the first.
+    const list = await client.nextList((items) =>
+      items.some((item) => item.title === 'Update the map of Orders API'),
+    );
+    const updateConv = list.find((item) => item.title === 'Update the map of Orders API');
+    expect(updateConv).toBeDefined();
+    expect(updateConv?.id).not.toBe(first.conversationId);
+    expect(client.messages.some((m) => m.type === 'session_ready')).toBe(false);
+
+    // Opening the background conversation shows the clean prompt and the update instructions.
+    const watcher = connect(port, undefined, updateConv?.id);
+    await expect(watcher.next('session_ready')).resolves.toMatchObject({
+      conversationId: updateConv?.id,
+    });
+    await expect(watcher.next('user_prompt')).resolves.toMatchObject({
+      text: 'Update the knowledge base map of Orders API from its main branch.',
+    });
+    await watcher.next('turn_end');
+    const updateReply = watcher.messages
+      .map((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? m.event.text : '',
+      )
+      .join('');
+    expect(updateReply).toContain('The user asked for automatic updates of the base. Do this now:');
+    expect(updateReply).toContain('Change only files under projects/orders/.');
+
+    client.ws.close();
+    watcher.ws.close();
+  });
+
+  it('releases the map update lock when the agent cannot start', async () => {
+    const webRoot = mkdtempSync(path.join(tmpdir(), 'omniscient-maps-fail-'));
+    writeFileSync(path.join(webRoot, 'index.html'), '<h1>test</h1>');
+    const kbDir = path.join(webRoot, 'kb');
+    mkdirSync(path.join(kbDir, 'projects', 'orders'), { recursive: true });
+    writeFileSync(
+      path.join(kbDir, 'projects', 'orders', 'overview.md'),
+      '---\naliases: [Orders API]\ncommit_read: 111111111111\nreference_branch: main\n---\n\nSee `src/orders.ts`.\n',
+    );
+    writeFileSync(
+      path.join(kbDir, 'AGENTS.md'),
+      '# Base\n\n## Team rules\nCommit on the default branch directly.\n',
+    );
+    const gitEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+      GIT_TERMINAL_PROMPT: '0',
+      LC_ALL: 'C',
+    };
+    execFileSync('git', ['init', '-b', 'main'], { cwd: kbDir, env: gitEnv });
+    execFileSync('git', ['add', '.'], { cwd: kbDir, env: gitEnv });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: kbDir, env: gitEnv });
+
+    const config: Config = {
+      host: '127.0.0.1',
+      port: 0,
+      agent: { command: process.execPath, args: ['-e', 'process.exit(2)'] },
+      cwd: kbDir,
+      cwdOrigin: 'option',
+      knowledgeDir: kbDir,
+      webRoot,
+      extraOrigins: [],
+      debug: false,
+    };
+
+    const app = createApp(config, {
+      log: () => undefined,
+      uploadsParent: path.join(webRoot, 'uploads'),
+      mapWatcher: {
+        home: webRoot,
+        env: gitEnv,
+        check: (map) =>
+          Promise.resolve({
+            project: map.id,
+            state: 'stale',
+            reasons: ['cited path gone: src/orders.ts'],
+            clone: path.join(webRoot, 'orders'),
+            ref: 'origin/main',
+            target: '2222222222222222222222222222222222222222',
+            commitRead: map.commitRead,
+            changedFiles: 3,
+            fetched: true,
+          }),
+      },
+    });
+    apps.push(app);
+    const port = await app.listen();
+
+    const client = connect(port);
+    await client.next('fatal_error');
+    for (;;) {
+      const mapsMsg = await client.next('project_maps');
+      if (mapsMsg.items.some((item) => item.project === 'orders')) break;
+    }
+
+    client.messages.length = 0;
+    client.send({ type: 'update_map', project: 'orders' });
+    await client.next('request_error');
+    for (;;) {
+      const mapsMsg = await client.next('project_maps');
+      const orders = mapsMsg.items.find((item) => item.project === 'orders');
+      if (orders?.updating === false) break;
+    }
     client.ws.close();
   });
 });

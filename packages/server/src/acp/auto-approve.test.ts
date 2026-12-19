@@ -141,6 +141,7 @@ describe('autoApproval: commands', () => {
       `for d in /x/*; do [ -d "$d" ] || continue; printf '\\n== %s ==\\n' "$(basename "$d")"; git -C "$d" rev-parse --is-inside-work-tree 2>/dev/null || echo not-git; git -C "$d" remote get-url origin 2>/dev/null || true; done`,
       ['continue', 'printf', 'git rev-parse', 'git remote'],
     ],
+    ['git status --short && git -C /x rev-parse --verify c95071e^{commit}', ['git rev-parse']],
     [
       'for d in /x/*; do if git -C "$d" rev-parse HEAD >/dev/null 2>&1; then git -C "$d" ls-files | head -40; fi; done',
       ['git rev-parse', 'git ls-files'],
@@ -172,6 +173,8 @@ describe('autoApproval: commands', () => {
     ['echo $(git -C /x push)', ['git status']],
     ['echo `git -C /x push`', ['git status']],
     ['echo ${a@P}; git -C /x status', ['git status']],
+    ['git -C /x show HEAD {--output=/x/f,a}', ['git show']],
+    ['git -C /x show {a}{--output=/x/f,a}', ['git show']],
     ["git -C /x status # it's\ngit -C /x push '", ['git status']],
     ["git -C /x status $'\\'; git push '", ['git status']],
     ["git -C /x status 'open", ['git status']],

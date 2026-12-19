@@ -244,3 +244,20 @@ export interface AccountUsage {
   /** Epoch milliseconds. */
   updatedAt: number;
 }
+
+/** Freshness status of a project map in the knowledge base. */
+export interface ProjectMapStatus {
+  project: string;
+  /** First alias from front matter, else the project id. */
+  name: string;
+  state: 'current' | 'stale' | 'unknown';
+  reasons: string[];
+  ref?: string;
+  /** The sheet's commit. */
+  commitRead?: string;
+  changedFiles: number;
+  fetched: boolean;
+  updating: boolean;
+  /** Why a click cannot update it now, e.g. uncommitted changes. */
+  blocked?: string;
+}

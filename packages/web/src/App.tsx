@@ -44,6 +44,8 @@ export function App() {
     renameConversation,
     listPastSessions,
     resumeSession,
+    refreshMaps,
+    updateMap,
   } = useChat();
   const { connection, session, turnActive, fatalError, settings, settingError, settingPending } =
     state;
@@ -180,6 +182,10 @@ export function App() {
         onListPast={listPastSessions}
         onResume={resumeSession}
         account={state.accountUsage}
+        projectMaps={state.projectMaps}
+        mapsDisabled={connection !== 'open' || session === null || opening !== null}
+        onRefreshMaps={refreshMaps}
+        onUpdateMap={updateMap}
       />
       <main className="app">
         {/* No visible top bar: the state shows through the composer; kept for screen readers and tests. */}

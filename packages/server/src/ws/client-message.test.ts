@@ -28,6 +28,13 @@ describe('parseClientMessage', () => {
       settingId: 'model',
       value: 'm',
     });
+    expect(parseClientMessage('{"type":"refresh_maps"}')).toEqual({ type: 'refresh_maps' });
+    expect(parseClientMessage('{"type":"update_map","project":"orders"}')).toEqual({
+      type: 'update_map',
+      project: 'orders',
+    });
+    expect(parseClientMessage('{"type":"update_map"}')).toBeNull();
+    expect(parseClientMessage('{"type":"update_map","project":""}')).toBeNull();
   });
 
   it('accepts images, with or without text', () => {

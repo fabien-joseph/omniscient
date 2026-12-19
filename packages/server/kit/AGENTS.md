@@ -26,11 +26,12 @@ detail: `system-map.md`. Open them only if the question needs them.
 3. **In that second turn, check the age of the maps**, in one command for all:
    `git -C <clone> diff --dirstat=files,5 <commit_read> <reference_branch>` (both at the top of the map;
    default `main`). No output: the map is current. Otherwise it is stale in the folders listed: do not
-   limit your search to the zones it names.
+   limit your search to the zones it names. Skip this when the message ends with an Omniscient map check.
 4. **Answer from the code you read**, not from the map or a comment. Before answering, check that each
    part of the question is covered by code you read; if not, look again; if yes, stop. Never say that
    something happens because its receiving side exists: find the code that triggers it.
-5. **Do not change the base** for a question. If the map was stale or wrong, end your answer with one
+5. **Do not change the base** for a question. When the message ends with an Omniscient map check, do what
+   it says about the map. Otherwise, if the map was stale or wrong, end your answer with one
    line: what is out of date, and that the user can ask you to update the base.
 
 ## Anything else

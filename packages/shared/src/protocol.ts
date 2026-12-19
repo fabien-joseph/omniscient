@@ -15,6 +15,7 @@ import type {
   ImageAttachment,
   PastSession,
   PermissionRequest,
+  ProjectMapStatus,
   SessionGrant,
   SessionSetting,
   StopReason,
@@ -96,7 +97,11 @@ export type ClientMessage =
    * Ends a conversation (cancels its turn, refuses its pending permissions).
    * Closing the one shown opens the most recent other one, or a new one.
    */
-  | { type: 'close_conversation'; conversationId: string };
+  | { type: 'close_conversation'; conversationId: string }
+  /** Checks the freshness of every project map in the knowledge base again now. */
+  | { type: 'refresh_maps' }
+  /** Starts and shows a conversation that updates the named project's map from its main branch. */
+  | { type: 'update_map'; project: string };
 
 /** Messages sent by the server. */
 export type ServerMessage =
@@ -191,4 +196,9 @@ export type ServerMessage =
    * The conversation shown is no longer shown here: opened in another tab,
    * closed elsewhere, or its agent exited. Open or start another one.
    */
-  | { type: 'conversation_closed'; conversationId: string; reason: string };
+  | { type: 'conversation_closed'; conversationId: string; reason: string }
+  /**
+   * The knowledge base's project maps and their freshness; sent on connection
+   * when known and on every change.
+   */
+  | { type: 'project_maps'; items: ProjectMapStatus[]; checking: boolean };

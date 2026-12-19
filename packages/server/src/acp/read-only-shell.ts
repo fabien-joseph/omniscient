@@ -81,6 +81,8 @@ const READING_FORMS: Readonly<Record<string, RegExp>> = {
 const BRANCH_LISTING = /^(--show-current|--all|--remotes|--list|--no-color|-a|-r|-v|-vv)$/;
 
 /** Words after which a command starts. */
+/** Braces bash leaves as written, without `,` or `..`: `HEAD^{commit}`, `stash@{0}`. */
+const LITERAL_BRACES = /\{\w*\}/y;
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', 'time']);
 
 interface Word {
@@ -238,7 +240,8 @@ function splitCommands(text: string): Word[][] | null {
     } else if (quote === '"' && char === '\\') {
       current.text += char + text.charAt(++i);
     } else {
-      if (quote === null && /[$*?[{]/.test(char) && text.charAt(i + 1).trim() !== '') {
+      const literal = char === '{' && at(LITERAL_BRACES) > 0;
+      if (quote === null && !literal && /[$*?[{]/.test(char) && text.charAt(i + 1).trim() !== '') {
         current.expands = current.splits = true;
       } else if (quote === '"' && char === '$') {
         current.expands = true;

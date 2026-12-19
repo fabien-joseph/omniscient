@@ -15,10 +15,13 @@ import {
 import {
   answerError,
   splitTemplatePrompt,
+  withMapNote,
+  withoutMapNote,
   withTemplatePrompt,
   type QuestionAnswer,
   type QuestionRequest,
 } from '@omniscient/shared';
+import type { MapNote, MapReport, MapUpdate } from './knowledge/map-watcher.js';
 import { resolveFileInside } from './files.js';
 import { attachmentOf, type UploadStore } from './uploads.js';
 import { isClearCommand, offeredCommands, refusedCommand } from './slash-commands.js';
@@ -78,12 +81,20 @@ function agentOf(event: AgentEvent): string | undefined {
   }
 }
 
+/** Map-freshness hook given only to conversations in the knowledge base. */
+export interface ConversationMaps {
+  prepare(text: string, seen: Set<string>): Promise<MapReport | null>;
+  sent(report: MapReport): void;
+  settle(update: MapUpdate): Promise<void>;
+}
+
 /** What the user wrote: a template's pre-prompt in front of a first message left out. */
 function messageText(text: string): string {
-  const split = splitTemplatePrompt(text);
+  const clean = withoutMapNote(text);
+  const split = splitTemplatePrompt(clean);
   if (split) return split.text;
   // Cut short (an agent's title for a session): nothing the user wrote is left.
-  return text.startsWith(TEMPLATE_TAG) ? '' : text;
+  return clean.startsWith(TEMPLATE_TAG) ? '' : clean;
 }
 
 const TEMPLATE_TAG = '<conversation_template name="';
@@ -200,6 +211,10 @@ export class Conversation {
 
   /** Files sent in this conversation: removed when it ends. */
   private readonly attachmentIds: string[] = [];
+  /** Maps already reported in this conversation, as `<project>@<target>`. */
+  private readonly seenMaps = new Set<string>();
+  /** Map update awaiting the end of the current turn (kept across redirects). */
+  private pendingMapUpdate: MapUpdate | null = null;
 
   constructor(
     /** Adds information to the settings before they are sent (e.g. model prices). */
@@ -216,6 +231,8 @@ export class Conversation {
       sessionId: string,
       cwd: string,
     ) => Promise<{ agent: AgentProcess; session: AgentSession }>,
+    /** Knowledge-base map freshness watcher, only when cwd is the knowledge base. */
+    private readonly maps?: ConversationMaps,
   ) {}
 
   /** Sends the settings again, e.g. once model prices are known. */
@@ -237,10 +254,17 @@ export class Conversation {
     this.session = session;
     this.agentProcess = agent ?? null;
     this.ready = { type: 'session_ready', conversationId: this.id, ...ready };
-    if (this.replaying && this.history.some((m) => m.type === 'user_prompt')) {
-      // The replayed history has no turn ends: the last turn is over.
-      this.history.push({ type: 'turn_end', stopReason: 'end_turn' });
-      if (!this.named) this.title ??= this.automaticTitle();
+    if (this.replaying) {
+      for (const message of this.history) {
+        if (message.type === 'user_prompt') {
+          message.text = withoutMapNote(message.text);
+        }
+      }
+      if (this.history.some((m) => m.type === 'user_prompt')) {
+        // The replayed history has no turn ends: the last turn is over.
+        this.history.push({ type: 'turn_end', stopReason: 'end_turn' });
+        if (!this.named) this.title ??= this.automaticTitle();
+      }
     }
     this.replaying = false;
     this.inUserMessage = false;
@@ -273,7 +297,7 @@ export class Conversation {
   prepareResume(past: { title: string | null; updatedAt: string | null }): void {
     this.replaying = true;
     if (past.title) {
-      this.agentTitle = titleOf(past.title, 0);
+      this.agentTitle = titleOf(withoutMapNote(past.title), 0);
       this.title = this.agentTitle;
     }
     const updatedAt = past.updatedAt ? Date.parse(past.updatedAt) : NaN;
@@ -540,10 +564,32 @@ export class Conversation {
     }
   }
 
+  /** Sends a prompt with a prepared map note through the same queue and path as user prompts. */
+  sendUpdate(text: string, note: MapNote): void {
+    const number = ++this.promptCount;
+    this.preparing++;
+    this.promptQueue = this.promptQueue
+      .then(() => this.prompt(number, text, [], [], [], note))
+      .catch(() => {
+        if (this.pendingMapUpdate === note.update) {
+          this.settlePendingMapUpdate();
+        } else {
+          void this.maps?.settle(note.update);
+        }
+      })
+      .finally(() => {
+        this.preparing--;
+        queueMicrotask(() => {
+          this.onChange();
+        });
+      });
+  }
+
   /** Ends the conversation: dismisses pending requests and stops the turn. */
   end(reason?: string): void {
     if (this.ended) return;
     this.ended = true;
+    this.settlePendingMapUpdate();
     for (const resolve of this.pendingPermissions.values()) resolve(null);
     this.pendingPermissions.clear();
     for (const resolve of this.pendingQuestions.values()) resolve(null);
@@ -661,19 +707,32 @@ export class Conversation {
     this.history.push(message);
   }
 
+  private settlePendingMapUpdate(): void {
+    const update = this.pendingMapUpdate;
+    if (update === null) return;
+    this.pendingMapUpdate = null;
+    void this.maps?.settle(update);
+  }
+
   private async prompt(
     number: number,
     text: string,
     images: ImageAttachment[],
     files: string[],
     attachmentIds: string[],
+    preparedNote?: MapNote,
   ): Promise<void> {
+    const settlePrepared = () => {
+      if (preparedNote) void this.maps?.settle(preparedNote.update);
+    };
     if ((!this.session && !this.sleeping) || this.ended) {
+      settlePrepared();
       this.sendNow({ type: 'prompt_refused', message: 'The session is not ready yet' });
       return;
     }
     const refused = refusedCommand(text);
     if (refused !== null) {
+      settlePrepared();
       this.sendNow({ type: 'prompt_refused', message: refused });
       return;
     }
@@ -683,6 +742,7 @@ export class Conversation {
       files.length === 0 &&
       attachmentIds.length === 0
     ) {
+      settlePrepared();
       if (this.turnActive) {
         this.sendNow({
           type: 'prompt_refused',
@@ -694,11 +754,13 @@ export class Conversation {
       return;
     }
     if (images.length > 0 && this.ready?.capabilities.images !== true) {
+      settlePrepared();
       this.sendNow({ type: 'prompt_refused', message: 'This agent does not accept images' });
       return;
     }
     const attachments = attachmentIds.map((id) => this.uploads?.get(id));
     if (attachments.some((a) => a === undefined)) {
+      settlePrepared();
       this.sendNow({
         type: 'prompt_refused',
         message: 'An attached file is no longer available: attach it again',
@@ -710,13 +772,24 @@ export class Conversation {
     const resolved = await Promise.all(files.map((file) => resolveFileInside(cwd, file)));
     const missing = files.filter((_, i) => resolved[i] === null);
     if (missing.length > 0) {
+      settlePrepared();
       this.sendNow({ type: 'prompt_refused', message: `File not found: ${missing.join(', ')}` });
       return;
     }
-    // Ended, or stopped by the user, while the files were checked.
+    // Check map freshness before ended/cancelled checks so Stop and end are honoured.
+    const report =
+      preparedNote === undefined && this.maps && !text.startsWith('/')
+        ? await this.maps.prepare(text, this.seenMaps)
+        : null;
+    // Ended, or stopped by the user, while the files or maps were checked.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (this.ended) return;
+    if (this.ended) {
+      settlePrepared();
+      this.settlePendingMapUpdate();
+      return;
+    }
     if (number <= this.cancelledUpTo) {
+      settlePrepared();
       this.sendNow({ type: 'prompt_refused' });
       return;
     }
@@ -729,10 +802,17 @@ export class Conversation {
     }
     this.lastPrompt = number;
     this.turnActive = true;
+    if (preparedNote) {
+      if (this.pendingMapUpdate !== null && this.pendingMapUpdate !== preparedNote.update) {
+        void this.maps?.settle(this.pendingMapUpdate);
+      }
+      this.pendingMapUpdate = preparedNote.update;
+    }
     if (this.templatePrompt !== null && this.templateName !== null && !text.startsWith('/')) {
       text = withTemplatePrompt(this.templateName, this.templatePrompt, text);
       this.templatePrompt = null;
     }
+    // The browser and history never see the hidden map note.
     this.emit({
       type: 'user_prompt',
       text,
@@ -740,12 +820,15 @@ export class Conversation {
       ...(files.length > 0 ? { files } : {}),
       ...(uploads.length > 0 ? { attachments: uploads.map(attachmentOf) } : {}),
     });
+    const noteText = preparedNote?.text ?? report?.text;
+    const agentText = noteText !== undefined ? withMapNote(text, noteText) : text;
     const links = files.map((name, i) => ({ path: resolved[i] ?? '', name }));
     try {
       await this.ensureAwake();
     } catch (error) {
       if (number !== this.lastPrompt) return;
       this.turnActive = false;
+      this.settlePendingMapUpdate();
       this.emit({
         type: 'turn_error',
         message: `Cannot restart the agent: ${error instanceof Error ? error.message : String(error)}`,
@@ -755,21 +838,29 @@ export class Conversation {
     const session = this.session;
     // Ended, stopped or redirected while the agent woke up.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!session || this.ended || number !== this.lastPrompt) return;
+    if (!session || this.ended || number !== this.lastPrompt) {
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      if (this.ended || !session) this.settlePendingMapUpdate();
+      return;
+    }
     if (number <= this.cancelledUpTo) {
       this.turnActive = false;
+      this.settlePendingMapUpdate();
       this.emit({ type: 'turn_end', stopReason: 'cancelled' });
       return;
     }
-    session.prompt(text, images, links, uploads).then(
+    if (report) this.maps?.sent(report);
+    session.prompt(agentText, images, links, uploads).then(
       (stopReason) => {
         if (number !== this.lastPrompt) return;
         this.turnActive = false;
+        this.settlePendingMapUpdate();
         this.emit({ type: 'turn_end', stopReason });
       },
       (error: unknown) => {
         if (number !== this.lastPrompt) return;
         this.turnActive = false;
+        this.settlePendingMapUpdate();
         this.emit({
           type: 'turn_error',
           message: error instanceof Error ? error.message : String(error),
@@ -919,6 +1010,7 @@ export class Conversation {
     this.ready = { ...ready, sessionId: fresh.id, settings: fresh.settings };
     this.history.length = 0;
     this.grants.length = 0;
+    this.seenMaps.clear();
     this.agentTitle = null;
     if (this.templateText !== null) this.templatePrompt = this.templateText;
     this.lastActivity = Date.now();

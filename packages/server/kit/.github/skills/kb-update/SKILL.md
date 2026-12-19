@@ -9,6 +9,10 @@ With no project given, use the project this conversation is about; if it is abou
 project of the index, one after the other.
 Follow MAINTAIN.md, above all its conventions and Writing to the base.
 
+When the message ends with an `<omniscient_map_check>` block, it gives the project, the commit to read and
+what changed: start from its list, skip the checks it already did, and follow its steps where they differ
+from these (often: do not commit).
+
 ## 1. What changed in the code
 
 1. Resolve the project's folder (MAINTAIN.md, Project locations) and its reference branch (the sheet's

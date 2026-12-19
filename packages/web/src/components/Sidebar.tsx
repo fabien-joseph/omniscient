@@ -1,5 +1,5 @@
 import type { AccountUsage as AccountUsageData, ConversationSummary } from '@omniscient/shared';
-import type { PastSessions } from '../chat/state.ts';
+import type { PastSessions, ProjectMapsState } from '../chat/state.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useResizableWidth, type WidthLimits } from '../chat/useResizableWidth.ts';
 import { MAX_TITLE_LENGTH } from '@omniscient/shared';
@@ -15,6 +15,7 @@ import {
 } from './icons.tsx';
 import { ResizeHandle } from './ResizeHandle.tsx';
 import { AccountUsage } from './AccountUsage.tsx';
+import { ProjectMaps } from './ProjectMaps.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { OmniLogo } from './OmniLogo.tsx';
 import { Tooltip } from './Tooltip.tsx';
@@ -94,6 +95,12 @@ interface SidebarProps {
   onResume: (sessionId: string) => void;
   /** The account's quotas (Copilot), shown at the bottom; null when unknown. */
   account?: AccountUsageData | null;
+  /** The knowledge base's project maps and their freshness; null when unknown. */
+  projectMaps?: ProjectMapsState | null;
+  /** No update can start: the server refuses one while a conversation is starting. */
+  mapsDisabled?: boolean;
+  onRefreshMaps?: () => void;
+  onUpdateMap?: (project: string) => void;
 }
 
 export function Sidebar({
@@ -111,6 +118,10 @@ export function Sidebar({
   onListPast,
   onResume,
   account = null,
+  projectMaps = null,
+  mapsDisabled = false,
+  onRefreshMaps,
+  onUpdateMap,
 }: SidebarProps) {
   const [open, setOpenState] = useState(readInitialOpen);
   // The logo moves while an agent works, in any conversation.
@@ -450,6 +461,15 @@ export function Sidebar({
               </section>
             )}
           </div>
+          <ProjectMaps
+            maps={projectMaps}
+            disabled={disabled || mapsDisabled}
+            onRefresh={onRefreshMaps}
+            onUpdate={(project) => {
+              onUpdateMap?.(project);
+              closeIfOverlay();
+            }}
+          />
           <div className="sidebar-bottom">
             {account ? <AccountUsage usage={account} /> : null}
             <ThemeToggle />

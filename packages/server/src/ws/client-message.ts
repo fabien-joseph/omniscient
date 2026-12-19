@@ -131,6 +131,8 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('open_conversation'), conversationId: z.string().min(1).max(100) }),
   z.object({ type: z.literal('close_conversation'), conversationId: z.string().min(1).max(100) }),
+  z.object({ type: z.literal('refresh_maps') }),
+  z.object({ type: z.literal('update_map'), project: z.string().min(1).max(200) }),
   z.object({
     type: z.literal('permission_response'),
     requestId: z.string().min(1).max(100),

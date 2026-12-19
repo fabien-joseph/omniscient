@@ -228,3 +228,9 @@ export const QuestionIcon = (p: IconProps) => (
     <path d="M9.5 9a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01" />
   </Svg>
 );
+export const RefreshIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M21 12a9 9 0 11-2.64-6.36L21 8" />
+    <path d="M21 3v5h-5" />
+  </Svg>
+);

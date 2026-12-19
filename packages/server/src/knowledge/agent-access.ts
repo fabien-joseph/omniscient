@@ -84,7 +84,7 @@ export function projectsRoot(knowledgeDir: string, home: string): string | undef
  * A top-level scalar of a YAML file: `key: value`, quotes and a trailing comment removed. Enough
  * for `root`, without a YAML dependency; anything fancier is ignored.
  */
-function topLevelValue(text: string, key: string): string | undefined {
+export function topLevelValue(text: string, key: string): string | undefined {
   for (const line of text.split(/\r?\n/)) {
     const match = new RegExp(`^${key}:\\s*(.*)$`).exec(line);
     if (!match) continue;

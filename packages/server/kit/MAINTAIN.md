@@ -65,6 +65,10 @@ on a documented project:
   `git -C <path> log --oneline --stat <commit_read>..<reference_branch>`. If files behind a sheet
   changed, tell the user which parts may be stale.
 - `--dirstat` in `AGENTS.md` is the quick form of this check, for questions.
+- Omniscient does it without you: when the user names a project, it compares the map with the main
+  branch of `origin` and ends the message with an `<omniscient_map_check>` block. Trust its result.
+  When it asks for an update, read the commit it gives, and leave the commit of the base to it when
+  it says so.
 
 ## Writing to the base
 
