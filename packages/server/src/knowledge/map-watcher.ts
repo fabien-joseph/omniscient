@@ -591,9 +591,16 @@ function formatCommits(status: MapStatus, ref: string): string[] {
       ? `the latest ${String(status.commits.length)}`
       : 'newest first';
   const clone = status.clone ?? '<clone>';
+  const rest =
+    status.commitCount > status.commits.length
+      ? [
+          `The others: git -C ${clone} log --oneline --no-merges ${status.commitRead ?? ''}..${(status.target ?? '').slice(0, COMMIT_READ_LENGTH)}`,
+        ]
+      : [];
   return [
     `${String(status.commitCount)} ${noun} on ${ref} since the map was written, ${order}:`,
     ...status.commits.map((commit) => `- ${commit.sha} (${commit.date}) ${commit.subject}`),
+    ...rest,
     `A title says what was intended, not what the code does: when one concerns the question, read it (git -C ${clone} show <sha>) before relying on it.`,
   ];
 }
@@ -654,13 +661,14 @@ function formatUpdateInstructions(map: ProjectMap, status: MapStatus, commits: b
   const steps = [
     `Bring projects/${map.id} up to date as .github/skills/kb-update/SKILL.md says, for this project only.`,
     `Read the project ONLY at commit ${target} (${ref}): ${readCommands}. Never the working tree, never another branch. Only such plain git commands, at most piped to head, sort or wc (no awk, no script): the user is not there to allow others.`,
-    'Fix what the changes above made wrong or missing; keep the rest. A map, not a copy of the code.',
+    'Correct or remove what is now wrong. Add a line only for the backbone of the project, as the skill says (What deserves a line): a new zone, a new system or project it depends on, a new flow across zones. A folder reported above as new is only a hint: when its subject belongs to a zone or a row the map already has, add nothing. Code that changed is not a reason to write: changing nothing but the front matter is a good result, and the usual one.',
+    'Never lengthen a line that still leads to the right place, and never list modules, tables, fields, settings or values.',
     `Change only files under projects/${map.id}/. Do not edit AGENTS.md or system-map.md and do not run kb-index: if the summary, the aliases or the calls to other projects changed, say in your last line that the index needs /kb-index.`,
     `Last, in the front matter of overview.md: commit_read: ${shortTarget}, branch_read: ${map.branch}, read_date: ${today}, status: draft. Do it even when nothing else had to change.`,
     commits
       ? 'Do not commit: Omniscient commits when you are done.'
       : 'Commit as MAINTAIN.md says.',
-    'End with one line telling the user what you changed in the map.',
+    'End with one line telling the user what you changed in the map, or that it still holds.',
   ];
 
   const numbered = steps.map((step, index) => `${String(index + 1)}. ${step}`);

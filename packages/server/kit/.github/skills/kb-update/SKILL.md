@@ -13,6 +13,23 @@ When the message ends with an `<omniscient_map_check>` block, it gives the proje
 what changed: start from its list, skip the checks it already did, and follow its steps where they differ
 from these (often: do not commit).
 
+## What deserves a line
+
+The map holds the backbone of the project: what stays true while the code moves. Most changes do not
+touch it, so **changing nothing but `commit_read` is a good result, and the usual one**. Before you add or
+lengthen a line, all three must be true:
+
+1. Without it, an agent would look in the wrong place, or miss that the place exists. A search for the
+   words of the question would not find it.
+2. It will still be true in six months of ordinary work on the project.
+3. It says where or why, never what the code says: no value, threshold, default, setting, field, route, screen
+   detail, nor list of modules, tables or classes.
+
+Worth a line: a new zone with its own logic (one row), a new system or project it calls or is called by, a
+new flow across zones, a trap that misleads. Not worth one: a feature inside a zone the map already
+names, a new table, endpoint, option or screen. Correcting and removing always come first; when the map
+grows past about 60 lines, merge rows or drop the least useful.
+
 ## 1. What changed in the code
 
 1. Resolve the project's folder (MAINTAIN.md, Project locations) and its reference branch (the sheet's
@@ -21,13 +38,13 @@ from these (often: do not commit).
    `git -C <path> log --oneline --stat <commit_read>..<reference_branch>`.
 3. Match the changed files with the sources each sheet cites. Read the diff of the matching files
    only (`git -C <path> diff <commit_read>..<reference_branch> -- <files>`), and decide which
-   statements are now wrong or incomplete.
+   statements are now wrong, and whether something new deserves a line.
 
 ## 2. What this conversation taught
 
 List what the conversation established that the base does not hold yet and that helps the next
 agent find its way: a zone, a "Where to look" row, a flow's route, a rule that matters, a pitfall,
-an answer to an open question. Only what was checked in the code, with its anchors; never a copy
+an answer to an open question. Only what deserves a line (above) and what was checked in the code, with its anchors; never a copy
 of what the code says exactly.
 
 ## 3. Write

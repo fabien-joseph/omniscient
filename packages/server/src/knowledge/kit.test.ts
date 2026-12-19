@@ -135,6 +135,12 @@ describe('knowledge kit', () => {
     expect(await read('templates/flow.md')).not.toContain('stateDiagram');
   });
 
+  it('lets an update leave the map as it is: only the backbone deserves a line', async () => {
+    const update = await read('.github/skills/kb-update/SKILL.md');
+    expect(update).toContain('## What deserves a line');
+    expect(update).toContain('**changing nothing but `commit_read` is a good result');
+  });
+
   it('keeps personal locations and original documents out of git', async () => {
     // Shipped as `gitignore`: npm never publishes a file named .gitignore.
     const ignore = (await read('gitignore')).split('\n');

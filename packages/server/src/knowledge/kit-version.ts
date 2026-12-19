@@ -4,7 +4,7 @@
  * `packages/server/kit/`, and set KIT_HASH to the value kit.test.ts prints: the test fails until
  * both match the kit.
  */
-export const KIT_VERSION = 6;
+export const KIT_VERSION = 7;
 
 /** sha256 of the kit's files (`kitHash`) for KIT_VERSION. */
-export const KIT_HASH = '52517e8c23b97ba4b47b5340024d201e6cb4b6292b8554a27a8cad9c32c65eaf';
+export const KIT_HASH = '4aaa1cc4d124a5b0d63a9e7eab127433b70000313f96496edaa1f4d21e0f17ce';

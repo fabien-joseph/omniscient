@@ -215,6 +215,8 @@ describe('MapWatcher', () => {
     expect(clickNote.update.commits).toBe(false);
     expect(clickNote.text).not.toContain('First answer the user completely.');
     expect(clickNote.text).toContain('Commit as MAINTAIN.md says.');
+    // An update is not a reason to write: most leave the map as it is.
+    expect(clickNote.text).toContain('changing nothing but the front matter is a good result');
     await watcher.settle(clickNote.update);
   });
 
@@ -625,6 +627,9 @@ describe('MapWatcher', () => {
     expect(many?.text).toContain('12 commits on main since the map was written, the latest 10:');
     expect(many?.text).toContain('- sha12 (2026-12-19) change 12');
     expect(many?.text).toContain('- sha3 (2026-12-19) change 3');
+    expect(many?.text).toContain(
+      `The others: git -C ${repo} log --oneline --no-merges 0000000000000000..222222222222`,
+    );
   });
 
   it('lists recent commits after the reasons on a stale map and keeps existing line order', async () => {
