@@ -9,16 +9,27 @@ by hand, and resolve a merge conflict in them by running this again.
 ## Project index
 
 1. Read only the front matter of every `projects/*/overview.md` (`project`, `aliases`, `summary`).
-2. Replace what lies between `<!-- kb-index:start` and `<!-- kb-index:end -->` in `AGENTS.md`
-   with a table sorted by project id, one line per project:
+2. Read `root` (and any `path`) in `locations.yaml`, never in `locations.local.yaml`, which is personal,
+   and the "Calls" lines of every sheet's "Dependencies" that name a project of the base.
+3. Replace what lies between `<!-- kb-index:start` and `<!-- kb-index:end -->` in `AGENTS.md`
+   with a table sorted by project id, one line per project, then the clones' folder, then who calls
+   whom in a few words each (leave that table out when no project calls another):
 
    ```markdown
    | Project | Aliases     | Summary                                    | Sheet                       |
    | ------- | ----------- | ------------------------------------------ | --------------------------- |
    | orders  | Orders, ORD | Order intake and tracking for the web shop | projects/orders/overview.md |
+
+   Clones: `~/dev/<id>`
+
+   Who calls whom:
+
+   | From   | To       | Why                      |
+   | ------ | -------- | ------------------------ |
+   | orders | shipping | Asks for a parcel (HTTP) |
    ```
 
-3. Leave everything else in `AGENTS.md` as it is.
+4. Leave everything else in `AGENTS.md` as it is.
 
 ## System map
 

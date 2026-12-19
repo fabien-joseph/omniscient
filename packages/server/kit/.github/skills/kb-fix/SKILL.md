@@ -6,7 +6,7 @@ description: Fix knowledge-base sheets according to a review report in reviews/,
 Fix the sheets according to: $ARGUMENTS
 
 The argument is a report in `reviews/`; with none, take the most recent one whose findings have an
-empty Resolution, and say which. Follow AGENTS.md, above all its conventions.
+empty Resolution, and say which. Follow MAINTAIN.md, above all its conventions.
 
 A reviewer can be wrong too. Do not apply a finding blindly, and do not dismiss one either: the code
 decides.
@@ -31,7 +31,7 @@ For each finding of the report, in order:
    `read_date`; the sheet stays `status: draft`.
 3. Rebuild the generated parts if a summary, alias, dependency or flow changed
    (`.github/skills/kb-index/SKILL.md`).
-4. Commit as AGENTS.md says (Writing to the base: on the reviewed `kb/` branch when the report is
+4. Commit as MAINTAIN.md says (Writing to the base: on the reviewed `kb/` branch when the report is
    about one), `docs(<id>): fix review findings`.
 
 Tell the user, in a few lines: what you fixed, what you disputed and why, and that the next step is

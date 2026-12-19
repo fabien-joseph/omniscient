@@ -1,8 +1,8 @@
 # Project knowledge base
 
-Markdown sheets about the team's software projects, written by AI agents from the code and
-reviewed by people, so that every Copilot CLI session starts with the context of the project it is
-asked about. Created with the [Omniscient](https://github.com/fabien-joseph/omniscient) knowledge
+Maps of the team's software projects, written by AI agents from the code and reviewed by people, so
+that a Copilot CLI session goes straight to the right code. Most useful with several projects that
+work together, and only while the maps are up to date. Created with the [Omniscient](https://github.com/fabien-joseph/omniscient) knowledge
 kit; works with Copilot CLI alone.
 
 ## Use it
@@ -24,8 +24,8 @@ kit; works with Copilot CLI alone.
 
 | You say                                                           | The agent                                                                                                                              |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| "In Orders, explain how returns work"                             | Reads what the base knows, checks the code, writes or fixes the sheet, then answers with a summary of it                               |
-| "I just cloned a new project, billing: explore it"                | Documents the project: `overview.md`, its main flows in `flows/`, its `glossary.md` if it has one                                      |
+| "In Orders, explain how returns work"                             | Opens the project's map, reads the code and answers from it; says so when the map is out of date, and changes nothing in the base      |
+| "I just cloned a new project, billing: explore it"                | Maps the project in one short sheet, `overview.md`                                                                                     |
 | "Document the return flow of Orders"                              | Follows the flow through the code: `projects/orders/flows/returns.md`                                                                  |
 | "Orders changed a lot, update the base"                           | Compares the sheets with the code since the commit they describe, and updates them                                                     |
 | "I put the partner API spec in references/api-spec/original"      | Converts it, summarizes it, indexes it                                                                                                 |
@@ -36,7 +36,8 @@ kit; works with Copilot CLI alone.
 The same procedures exist as shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`,
 `/kb-review [branch|project]`, `/kb-fix <report>`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map).
 
-The agent writes to the base on its own and tells you what it added. By default it commits on a
+A question never changes the base: the agent writes to it when you ask it to explore, update, fix or
+add something, and tells you what it wrote. By default it commits on a
 branch `kb/<project>-<date>` (one open branch per project) that a person reviews and merges. While
 one person writes the base, add "Commit on the default branch." under Team rules in `AGENTS.md`: the
 agent then commits there directly. Generated parts (the index in `AGENTS.md`, `system-map.md`) are never
@@ -45,11 +46,13 @@ edited by hand: on a merge conflict there, ask the agent to rebuild them.
 ## Layout
 
 ```
-AGENTS.md                 rules and project index, loaded in every session
+AGENTS.md                 project index and how to answer, loaded in every session
+MAINTAIN.md               rules for writing in the base, read only then
 locations.yaml            where the projects' clones are (locations.local.yaml: your overrides)
 system-map.md             who calls whom, generated
 glossary.md               business terms shared by several projects
-projects/<id>/            overview.md, flows/<flow>.md, glossary.md, references/
+projects/<id>/            overview.md (the map); on request flows/<flow>.md, glossary.md;
+                          secrets.md (secrets committed in the code: file and key), references/
 references/               documents shared by several projects; INDEX.md lists them
 templates/                templates of the sheets
 reviews/                  review reports
@@ -60,4 +63,4 @@ scripts/                  convert-reference.sh (PDF/Word to Markdown)
 ## Rules
 
 Every claim cites its source in the code; no secret or configuration value; English in every
-committed file; sheets under ~400 lines. The details are in `AGENTS.md`.
+committed file; sheets under ~400 lines. The details are in `MAINTAIN.md`.

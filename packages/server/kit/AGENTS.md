@@ -1,9 +1,7 @@
 # Project knowledge base
 
-This folder is a knowledge base about the team's software projects, written by AI agents for AI
-agents. It is a map of the code: it tells you where to look and why, so you go straight to the
-right code. Read it before exploring a project, and trust the code when the two disagree. Answer the
-user in their language; write the base in English.
+Maps of the team's software projects, written by agents for agents: where to look in the code, and
+why. The code is the truth. Answer the user in their language; write the base in English.
 
 ## Project index
 
@@ -14,145 +12,34 @@ user in their language; write the base in English.
 
 <!-- kb-index:end -->
 
-Across projects: `system-map.md` (who calls whom), `glossary.md` (business terms),
-`references/INDEX.md` (reference documents such as specifications).
+Business terms: `glossary.md`. Specifications: `references/INDEX.md`. Calls between projects in
+detail: `system-map.md`. Open them only if the question needs them.
 
-## What the user asks, and what you do
+## Answering a question about a project
 
-The user talks to you freely: never wait for a command. The `/kb-*` commands are only shortcuts
-to the same procedures. Recognize the intent and follow the matching procedure:
+1. **First turn, all at once**: open `projects/<id>/overview.md` of each project concerned ("Who calls
+   whom" helps to tell which), and search its clone for the words of the question. Open no other file
+   of the base.
+2. **Few round trips, small results**: every turn sends the whole conversation again. Open all you need
+   next in the same turn: small files whole, but only the useful lines of a file over 300 lines (search
+   the method name with its line number first). Limit a broad search to a folder or to file names.
+3. **In that second turn, check the age of the maps**, in one command for all:
+   `git -C <clone> diff --dirstat=files,5 <commit_read> <reference_branch>` (both at the top of the map;
+   default `main`). No output: the map is current. Otherwise it is stale in the folders listed: do not
+   limit your search to the zones it names.
+4. **Answer from the code you read**, not from the map or a comment. Before answering, check that each
+   part of the question is covered by code you read; if not, look again; if yes, stop. Never say that
+   something happens because its receiving side exists: find the code that triggers it.
+5. **Do not change the base** for a question. If the map was stale or wrong, end your answer with one
+   line: what is out of date, and that the user can ask you to update the base.
 
-| When the user…                                                     | Follow                               |
-| ------------------------------------------------------------------ | ------------------------------------ |
-| asks about a project: explain, summarize, find, "how does … work"  | Answer and learn, below              |
-| cloned or pulled a new project, or asks to explore or document one | `.github/skills/kb-explore/SKILL.md` |
-| says a project changed, or asks to bring the base up to date       | `.github/skills/kb-update/SKILL.md`  |
-| put a document in a `references/<doc>/original/` folder            | `.github/skills/kb-ingest/SKILL.md`  |
-| asks to review the base, a project's sheets or a `kb/` branch      | `.github/skills/kb-review/SKILL.md`  |
-| asks to fix the sheets according to a review report                | `.github/skills/kb-fix/SKILL.md`     |
-| says sheets are validated, approved or good to go                  | Validating, below                    |
+## Anything else
 
-If the intent is unclear, ask one short question.
+A clone is not in the folder given above, or none is given: see Project locations in `MAINTAIN.md`. A
+project is not in the index: answer from its clone, and say that the user can ask you to explore it.
 
-## Answer and learn
-
-Every question about a project goes through these steps, in this order:
-
-1. **Read what the base knows.** Find the project in the index by id or alias, ignoring case; a
-   clone under `<root>` that is not in the index is a project not documented yet. Read its
-   `overview.md`, then only the flow sheets that match the question. For a one-off detail (a
-   single value, a rule, where something is), the index is enough: go to the code, and read a sheet
-   only if you do not know where to look. Its open branch, if any
-   (`git branch --list 'kb/<id>-*'`), may hold knowledge not merged yet: read it with
-   `git show <branch>:<file>`. Never read the whole base, nor a whole reference document
-   (`INDEX.md`, then its `summary.md`, then only the section you need).
-2. **Check and complete in the code** (Project locations). The base tells you where to look; the
-   code is the truth: what the code does (its states, values, cases, order of calls) is always
-   read in the code, at the anchors the sheet gives. First check the clone's branch (Freshness).
-   Note where the base is wrong, stale or silent. If you cannot reach the code, say so: an answer
-   from the sheets alone must say it was not checked in the code.
-3. **Improve the base before you answer**, when step 2 taught you something it does not hold or
-   showed it wrong: fix the sheet, or write the missing one (a project without a sheet gets a short
-   `overview.md` first). Add what helps the next agent find its way (a zone, a "Where to look" row,
-   an anchor, a flow's route, a rule that matters, a pitfall), never the details of your answer.
-   Follow Writing to the base. Skip this step when the base led you straight to the right code.
-4. **Answer** from what you established in the code, with the files you read. End with one line:
-   what you added to or fixed in the base, and where (branch or commit).
-
-## Validating
-
-Only a person validates sheets, and only when they say so in this conversation ("validate the sheets
-of shipping"). Then, in each sheet they named (or every sheet of the project they named): set
-`status: reviewed` and `reviewed_by: <their name>`, the base's `git config user.name` unless they
-give another. If the latest report in `reviews/` for those sheets has a Wrong or Sensitive finding
-without a Resolution, say so and validate only if they confirm. Commit (`docs(<id>): validate
-sheets`). Never set `status: reviewed` on your own.
-
-## Project locations
-
-- Read `locations.yaml`, then `locations.local.yaml` if it exists: local values win, key by key.
-- `root` is the folder that holds the projects' clones. Find a project's clone, in this order:
-  1. its `path` in `locations.local.yaml` or `locations.yaml`;
-  2. `<root>/<id>`;
-  3. `<root>/<repo path>`, the sheet's `repo` without its host and `.git`
-     (`https://gitlab.example.com/team/orders/shipping.git` → `<root>/team/orders/shipping`);
-  4. a search under `<root>` for a git clone whose `origin` is the sheet's `repo`, or whose folder
-     is named `<id>` (`find <root> -maxdepth 6 -name .git -prune`).
-
-  Found by 3 or 4: add its `path` to `locations.local.yaml` (personal, not committed), so the next
-  session finds it at once, and tell the user. Expand `${root}` and `~`.
-
-- In commands and tool calls, always write absolute paths (`/home/<user>/dev/<id>`), never `~`:
-  Copilot checks permissions on the path as written.
-- Where to clone a project from, and its reference branch, are in its sheet's front matter (`repo`,
-  `reference_branch`, default `main`), not in `locations.yaml`.
-- A git clone under `<root>` that is not in the index is a known project, not documented yet: name
-  it by its folder name (its id), never as an external system.
-- If the folder is missing or you may not read it, tell the user: clone the project there, set its
-  `path` in `locations.local.yaml`, or start Copilot with `--add-dir <root>`.
-
-## Freshness
-
-Every sheet's front matter has `branch_read` and `commit_read`: the code it describes. When you work
-on a documented project:
-
-- Check the clone first: `git -C <path> branch --show-current` and `git -C <path> status --short`.
-  A clone is often on a feature branch, with local changes. To check or update the base, read the
-  reference branch, not the working tree: `git -C <path> show <reference_branch>:<file>`. Answer
-  from the working tree only when the question is about what the user is working on, and say which
-  branch.
-- Compare with the reference branch:
-  `git -C <path> log --oneline --stat <commit_read>..<reference_branch>`. If files behind a sheet
-  changed, tell the user which parts may be stale.
-
-## Writing to the base
-
-- You write on your own, as part of the procedures above. Where you commit depends on the Team rules
-  below:
-  - **Review branches** (the default): never on the default branch. Use the project's open branch
-    `kb/<id>-<yyyy-mm-dd>` if there is one, else create it from the default branch (a reference
-    document: `kb/ref-<doc>-<yyyy-mm-dd>`). Before switching branch, `git status --short` must be
-    empty; otherwise ask the user. When done, switch back to the branch you started on. Pushing,
-    merge requests and merging are the user's.
-  - **Direct**, when the Team rules say "commit on the default branch": commit there, no `kb/`
-    branch, no merge request.
-- Commit each change (`docs(<id>): <what>`), with `status: draft` in the sheets you wrote or changed
-  (see Validating).
-- When a sheet's `summary`, `aliases`, dependencies or flows change, rebuild the generated parts
-  (`.github/skills/kb-index/SKILL.md`).
-- Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review [branch|project]`,
-  `/kb-fix <report>`,
-  `/kb-ingest <reference folder>`, `/kb-index`.
-
-## Conventions for everything you write here
-
-- **A map, not a copy.** Write what the code does not say quickly (purpose, what a zone owns, who
-  calls whom, rules that matter, traps) and point to what it says exactly (states, transitions,
-  values, fields, parameters, counts): `path/`, key type, search term. A copy goes stale without
-  anyone noticing.
-- **For agents.** Terse lines, tables, fragments; no introduction, no prose for people.
-- **Cite sources.** Every technical claim points to the code: a path, a type, a search term, a
-  config key. A claim you cannot source goes to "Open questions".
-- **Observed or inferred.** Mark what you deduce ("probably", "to confirm").
-- **Names come from the code.** Class, method, job, property and topic names, in a sheet or an
-  answer, are copied from the code you read in this session, never from a sheet: names change.
-- **Comments are not evidence.** A comment, a README or a name states an intent. Before you claim
-  what the code does, find the code that does it. A claim of safety (idempotent, thread-safe, safe
-  across instances, transactional) names its mechanism: a lock, a version column, a unique
-  constraint, a transaction boundary. Without one, it goes to "Pitfalls" or "Open questions".
-- **No secrets.** No password, token, key, sensitive internal URL, customer data or production
-  configuration value. Variable names are fine, their values are not. A secret committed in a
-  project's code is itself a pitfall: name the file and the key, never the value.
-- **Your model.** `author` and `reviewer` give the model's real name ("claude-opus-4.5") when you
-  know it, never "auto"; otherwise write `unknown`. Do not ask the user.
-- **Small files.** A sheet stays under ~400 lines; beyond that, split it by flow or module.
-- **English** for every committed file: content, file and folder names, YAML keys, commit messages,
-  branch names. Class names and terms from the code stay as they are, and so do the business terms
-  `glossary.md` says to keep.
-- **Relative links** between sheets (`../orders/overview.md`).
-- **Templates** in `templates/`. Every sheet starts with their front matter.
-- A sheet describes the project's reference branch, never a feature branch nor the local state of
-  a clone (its current branch, its uncommitted changes).
+To explore, update, review, fix, index or validate sheets, or add a reference document, read
+`MAINTAIN.md` first: it says which procedure to follow.
 
 ## Team rules
 

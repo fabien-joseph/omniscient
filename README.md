@@ -94,12 +94,13 @@ but it works on any Linux or macOS machine.
   agent offers them. Settings that let the agent act without asking (such as Copilot's Autopilot or
   "Allow All") are never offered, and the server refuses them
 - Export a conversation as Markdown; light, dark or system theme (one button, bottom left)
-- A **knowledge base** about your projects, written by the agent as it works: `omniscient init`
-  creates `~/omniscient-knowledge` (a git repository of Markdown sheets: rules for the agent,
-  project overviews, business flows, reviews), Omniscient starts in it and gives Copilot CLI access
-  to your projects' clones. Ask in plain words ("explore the project X", "how do returns work in
-  Y?"): the agent reads what the base knows, checks the code, updates the base, then answers. The
-  base works with Copilot CLI alone too; `omniscient upgrade` brings its rules up to date
+- A **knowledge base** about your projects, written by the agent: `omniscient init`
+  creates `~/omniscient-knowledge` (a git repository of Markdown sheets: rules for the agent, one
+  short map per project, who calls whom, reviews), Omniscient starts in it and gives Copilot CLI
+  access to your projects' clones. Ask in plain words ("explore the project X", "how do returns work
+  in Y?"): the agent opens the maps, goes to the right code, answers from it, and says when a map is
+  out of date ("update the base"). Most useful for questions across several projects. The base works
+  with Copilot CLI alone too; `omniscient upgrade` brings its rules up to date
 
 ## Requirements
 

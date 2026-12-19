@@ -8,8 +8,8 @@ Explore and document: $ARGUMENTS
 The project is the one the user named (the first word, when called as `/kb-explore`); a business
 flow, if they named one, comes after it. Its id is its folder name in `<root>`.
 
-- **A project only** (a first exploration): the map pass, then route sheets for the flows that need
-  one, then its glossary if it has one.
+- **A project only**: the map pass, and nothing else. No flow sheet and no glossary unless the user
+  asks.
 - **A flow**: that flow's route pass only.
 
 ## What you write: a map, not a copy
@@ -29,12 +29,12 @@ OrderStateMachine#apply`.
 - **Terse**: fragments, tables, one fact per line, no introduction or conclusion, nothing a file or
   type name already says.
 
-Follow AGENTS.md and its conventions. Read what you need, not everything: the user's credits are
+Follow MAINTAIN.md and its conventions. Read what you need, not everything: the user's credits are
 limited. A project of thousands of files is mapped from its tree and its central types, not read.
 
 ## 1. Prepare
 
-1. Find the project's clone (AGENTS.md, Project locations). Stop and tell the user if you cannot
+1. Find the project's clone (MAINTAIN.md, Project locations). Stop and tell the user if you cannot
    read it.
 2. Note its clone URL (`git -C <path> remote get-url origin`, empty if none) for `repo`, and its
    reference branch: the sheet's `reference_branch` if it exists, else the remote's default branch
@@ -42,7 +42,7 @@ limited. A project of thousands of files is mapped from its tree and its central
    `git -C <path> rev-parse --short <reference_branch>`: this is `commit_read`. If the clone is on
    another branch or has local changes, tell the user: the sheet must describe the reference branch.
    Read files from that branch (`git -C <path> show <reference_branch>:<file>`) when they differ.
-3. In the base, get ready to commit as AGENTS.md says (Writing to the base): on the project's
+3. In the base, get ready to commit as MAINTAIN.md says (Writing to the base): on the project's
    `kb/` branch, or on the default branch when the Team rules say so.
 
 ## 2a. Map pass (project only)
@@ -53,25 +53,20 @@ limited. A project of thousands of files is mapped from its tree and its central
 2. For each zone holding logic, open its central types (the largest files, the enums, the
    interfaces, what the entry points call) just enough to say what it owns and name its anchors.
 3. Find the entry points by kind (controllers, consumers, jobs, `main`) and their naming pattern.
-4. For every service the project calls or is called by, look for its clone under `<root>` (AGENTS.md,
-   Project locations): if there is one, it is a project of the base, named by its id even if it has
+4. For every service the project calls or is called by, look for its clone under `<root>`
+   (MAINTAIN.md, Project locations): if there is one, it is a project of the base, named by its id even if it has
    no sheet yet. Read no further than its README and the entry point the project uses.
 5. Look for secrets committed in the project (configuration files, profiles, scripts): list each
-   one in "Pitfalls" by file and key, never its value.
+   one by file and key, never its value, in `projects/<id>/secrets.md`. None: no file.
 6. Write `projects/<id>/overview.md` from `templates/overview.md`. Fill "Where to look" with the
-   questions a developer new to the project would ask first, at least five. Keep the front matter
-   complete: `summary` and `aliases` feed the index. Leave out a section with nothing to say,
-   except Purpose, Zones, Where to look and Dependencies. About 150 lines at most.
+   questions a developer new to the project would ask first, 8 to 15, so that
+   every zone holding logic is reached. Keep the front matter complete: `summary` and `aliases` feed
+   the index. About 60 lines at most: it is read whole at each question. Leave out a section with nothing to say, except Purpose, Where to look and
+   Dependencies.
 7. List the business flows you saw in "Business flows", most important first: what the project
    exists for before housekeeping. Fill Trigger and Route for each.
 
-## 2b. Route sheets (project only)
-
-A flow gets its own sheet only when its row in "Business flows" cannot hold its route: it crosses
-several zones or projects, or has states, branches or failure handling worth locating. At most
-three, in the order of the table. Run the route pass (2c) for each; the other rows keep `-`.
-
-## 2c. Route pass
+## 2b. Route pass (only for a flow the user named)
 
 1. Read `projects/<id>/overview.md` first; if it does not exist, do the map pass first.
 2. Find the flow's trigger and follow it through the zones and projects to its outputs. Open what
@@ -79,7 +74,7 @@ three, in the order of the table. Run the route pass (2c) for each; the other ro
 3. Write `projects/<id>/flows/<flow>.md` from `templates/flow.md` (about 40 lines at most), and link
    it from the overview's "Business flows" table.
 
-## 2d. Glossary (project only)
+## 2c. Glossary (only if the user asks)
 
 If the project uses business terms of its own that an agent would not know (at least three), write
 `projects/<id>/glossary.md` in the format of the root `glossary.md`, each term with where it appears
@@ -92,6 +87,6 @@ in the code. A term shared with other projects goes in the root `glossary.md` in
    exactly (lists of states, values, counts, parameters); every claim of safety names its mechanism;
    no secret or configuration value; `status: draft`; `author` gives your model's real name, or
    `unknown`; `repo` and `reference_branch` filled in.
-3. Commit as AGENTS.md says (Writing to the base), `docs(<id>): explore <project or flow>`. Tell
-   the user what you wrote (each file in one line), which flows have no sheet and why, what stays
-   open, and that a review in a new conversation, with another model than yours, is the next step.
+3. Commit as MAINTAIN.md says (Writing to the base), `docs(<id>): explore <project or flow>`. Tell
+   the user what you wrote (each file in one line), what stays open, and that a review in a new
+   conversation, with another model than yours, is the next step.

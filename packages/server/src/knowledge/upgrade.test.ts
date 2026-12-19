@@ -99,10 +99,7 @@ describe('upgradeKnowledgeBase', () => {
     write('.gitignore', `${read('.gitignore')}secrets/\n`);
     commit('base');
     const kitAgents = readFileSync(path.join(kitDir, 'AGENTS.md'), 'utf8');
-    writeKit(
-      'AGENTS.md',
-      kitAgents.replace('## Project locations', '## New rule\n\n## Project locations'),
-    );
+    writeKit('AGENTS.md', kitAgents.replace('## Anything else', '## New rule\n\n## Anything else'));
     writeKit('gitignore', `${readFileSync(path.join(kitDir, 'gitignore'), 'utf8')}*.tmp\n`);
     upgradeKnowledgeBase(dir, { kitDir, env });
     const agents = read('AGENTS.md');

@@ -38,12 +38,19 @@ describe('knowledge kit', () => {
     expect(KIT_VERSION).toBeGreaterThan(0);
   });
 
-  it('keeps AGENTS.md short, with the generated index between its markers', async () => {
+  it('keeps AGENTS.md very short, with the generated index between its markers', async () => {
     const agents = await read('AGENTS.md');
-    // The spec's budget is 300 lines with 50 projects (one index line each): the kit's own part
-    // must leave room for them.
-    expect(agents.split('\n').length).toBeLessThan(200);
+    // Loaded in every conversation: what only serves writing in the base goes to MAINTAIN.md.
+    expect(agents.length).toBeLessThan(4000);
     expect(agents).toMatch(/<!-- kb-index:start[^>]*-->[\s\S]*<!-- kb-index:end -->/);
+    expect(agents).toContain('## Team rules');
+  });
+
+  it('answers questions without changing the base, and checks the age of the map', async () => {
+    const agents = await read('AGENTS.md');
+    expect(agents).toContain('**Do not change the base**');
+    expect(agents).toContain('diff --dirstat=files,5 <commit_read> <reference_branch>');
+    expect(agents).toContain('read\n`MAINTAIN.md` first');
   });
 
   it('gives every skill a name matching its folder and a description', async () => {
@@ -63,18 +70,18 @@ describe('knowledge kit', () => {
     }
   });
 
-  it('names only existing skills in AGENTS.md and the README, and all of them', async () => {
+  it('names only existing skills in MAINTAIN.md and the README, and all of them', async () => {
     const names = await skillNames();
-    for (const file of ['AGENTS.md', 'README.md']) {
+    for (const file of ['MAINTAIN.md', 'README.md']) {
       const mentioned = new Set((await read(file)).match(/\/kb-[a-z]+/g)?.map((m) => m.slice(1)));
       expect([...mentioned].sort(), file).toEqual(names.sort());
     }
   });
 
   it('lets the agent start every procedure from what the user says, without a command', async () => {
-    const agents = await read('AGENTS.md');
+    const rules = await read('MAINTAIN.md');
     for (const name of await skillNames()) {
-      expect(agents, name).toContain(`.github/skills/${name}/SKILL.md`);
+      expect(rules, name).toContain(`.github/skills/${name}/SKILL.md`);
       // A skill the model may not invoke only runs from a typed command.
       const keys = frontMatter(await read(`.github/skills/${name}/SKILL.md`));
       expect(keys.has('disable-model-invocation'), name).toBe(false);
@@ -111,22 +118,16 @@ describe('knowledge kit', () => {
     const headings = (await read('templates/overview.md')).match(/^## .+$/gm);
     expect(headings).toEqual([
       '## Purpose',
-      '## Stack',
-      '## Zones',
       '## Where to look',
-      '## Entry points',
       '## Dependencies',
       '## Business flows',
-      '## Rules',
-      '## Configuration',
-      '## Build and run',
       '## Pitfalls',
       '## Open questions',
     ]);
   });
 
   it('makes the sheets a map of the code, not a copy of it', async () => {
-    expect(await read('AGENTS.md')).toContain('**A map, not a copy.**');
+    expect(await read('MAINTAIN.md')).toContain('**A map, not a copy.**');
     expect(await read('.github/skills/kb-explore/SKILL.md')).toContain(
       '## What you write: a map, not a copy',
     );
@@ -145,6 +146,7 @@ describe('knowledge kit', () => {
   it('writes in English only: no French left in the kit', async () => {
     const files = [
       'AGENTS.md',
+      'MAINTAIN.md',
       'README.md',
       'templates/overview.md',
       'templates/flow.md',

@@ -5,12 +5,13 @@ description: Bring a project's sheets in the knowledge base up to date with its 
 
 Update the knowledge base for: $ARGUMENTS
 
-With no project given, use the project this conversation is about; ask if there are several.
-Follow AGENTS.md, above all its conventions and Writing to the base.
+With no project given, use the project this conversation is about; if it is about none, update every
+project of the index, one after the other.
+Follow MAINTAIN.md, above all its conventions and Writing to the base.
 
 ## 1. What changed in the code
 
-1. Resolve the project's folder (AGENTS.md, Project locations) and its reference branch (the sheet's
+1. Resolve the project's folder (MAINTAIN.md, Project locations) and its reference branch (the sheet's
    `reference_branch`, default `main`).
 2. For `overview.md` and every sheet in `projects/<id>/flows/`, take its `commit_read` and run
    `git -C <path> log --oneline --stat <commit_read>..<reference_branch>`.
@@ -27,10 +28,14 @@ of what the code says exactly.
 
 ## 3. Write
 
-1. In the base, get ready to commit as AGENTS.md says (Writing to the base).
+1. In the base, get ready to commit as MAINTAIN.md says (Writing to the base).
 2. Apply the changes. In every sheet you change, set `commit_read` to the commit you
    checked, `read_date` to today and `status: draft`.
-3. Run `/kb-index` if a summary, alias, dependency or flow changed.
-4. Commit (`docs(<id>): update <what>`) and tell the user, in a short list, what changed in the
+3. An `overview.md` written before kit v5 is longer than its template (zones, stack, configuration…):
+   bring it back to `templates/overview.md`. Keep what leads to the right code as "Where to look"
+   rows, rules and traps as "Pitfalls", and move committed secrets to `projects/<id>/secrets.md`.
+4. Run `/kb-index` if a summary, alias, dependency or flow changed, or if the index in `AGENTS.md` does
+   not give the clones' folder (written before kit v5).
+5. Commit (`docs(<id>): update <what>`) and tell the user, in a short list, what changed in the
    base and why (a code change, or knowledge from this conversation), and that the branch is ready
    for a review in a new conversation.
