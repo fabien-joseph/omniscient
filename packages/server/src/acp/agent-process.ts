@@ -45,6 +45,8 @@ export interface AgentLaunchOptions {
   args: readonly string[];
   /** Working directory of the agent process. */
   cwd: string;
+  /** Knowledge base folder where Markdown sheets may be created or updated without asking. */
+  knowledgeDir?: string;
   env?: NodeJS.ProcessEnv;
   /** Receives the agent's stderr, line by line. */
   onLog?: (line: string) => void;
@@ -213,9 +215,9 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         if (!session) {
           return { outcome: { outcome: 'cancelled' } };
         }
-        const approved = autoApproval(params, trustedDirs);
+        const approved = autoApproval(params, trustedDirs, options.knowledgeDir);
         if (approved !== null) {
-          debug(`-> ${approved} (only reads: the user is not asked)`);
+          debug(`-> ${approved} (allowed without asking)`);
           return { outcome: { outcome: 'selected', optionId: approved } };
         }
         const controller = new AbortController();

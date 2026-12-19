@@ -97,6 +97,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     command: config.agent.command,
     args: config.agent.args,
     cwd: config.cwd,
+    knowledgeDir: config.knowledgeDir,
     ...(options.debug
       ? {
           onDebug: (line: string) => {

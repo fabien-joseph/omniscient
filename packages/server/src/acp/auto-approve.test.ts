@@ -10,6 +10,10 @@ const dev = path.join(base, 'dev');
 mkdirSync(path.join(dev, 'app'), { recursive: true });
 mkdirSync(path.join(base, 'dev2'));
 symlinkSync(path.join(base, 'dev2'), path.join(dev, 'link'));
+const kb = path.join(base, 'kb');
+mkdirSync(path.join(kb, 'projects', 'app', 'flows'), { recursive: true });
+mkdirSync(path.join(base, 'kb2', 'projects'), { recursive: true });
+symlinkSync(path.join(base, 'kb2'), path.join(kb, 'projects', 'link'));
 
 type ToolCall = RequestPermissionRequest['toolCall'];
 
@@ -217,5 +221,81 @@ describe('autoApproval: commands', () => {
     ['ls > f', []],
   ])('asks for %s', (command, commands) => {
     expect(shell(command, commands)).toBeNull();
+  });
+});
+
+describe('autoApproval: knowledge sheets', () => {
+  const edit = (
+    title: string,
+    fileName: unknown,
+    {
+      locations = typeof fileName === 'string' ? [{ path: fileName }] : undefined,
+      trusted = [] as string[],
+      configured = true,
+    } = {},
+  ) =>
+    autoApproval(
+      request({
+        title,
+        kind: 'edit',
+        rawInput: fileName === undefined ? {} : { fileName },
+        ...(locations === undefined ? {} : { locations }),
+      }),
+      trusted,
+      configured ? kb : undefined,
+    );
+
+  it.each([
+    ['Create file', 'projects/app/overview.md'],
+    ['Update file', 'projects/app/overview.md'],
+    ['Create file', 'projects/app/flows/x.md'],
+    ['Update file', 'projects/app/flows/x.md'],
+    ['Create file', 'system-map.md'],
+    ['Update file', 'system-map.md'],
+    ['Create file', 'glossary.md'],
+    ['Update file', 'glossary.md'],
+  ])('allows %s %s', (title, relative) => {
+    expect(edit(title, path.join(kb, relative))).toBe('once');
+  });
+
+  it.each([
+    ['Delete file', path.join(kb, 'projects/app/overview.md')],
+    ['Move and update file', path.join(kb, 'projects/app/overview.md')],
+    ['Update file', path.join(kb, 'AGENTS.md')],
+    ['Update file', path.join(kb, 'MAINTAIN.md')],
+    ['Update file', path.join(kb, 'projects/app/AGENTS.md')],
+    ['Update file', path.join(kb, 'projects/app/agents.md')],
+    ['Update file', path.join(kb, 'projects/app/x.instructions.md')],
+    ['Update file', path.join(kb, '.github/skills/a/SKILL.md')],
+    ['Update file', path.join(kb, 'projects/.hidden/a.md')],
+    ['Update file', path.join(kb, 'references/a.md')],
+    ['Update file', path.join(kb, 'projects/app/run.sh')],
+    ['Update file', `${kb}/projects/../AGENTS.md`],
+    ['Update file', path.join(base, 'kb2/projects/a.md')],
+    ['Update file', path.join(kb, 'projects/link/a.md')],
+    ['Update file', 'projects/app/overview.md'],
+    ['Update file', undefined],
+  ])('asks for %s %s', (title, fileName) => {
+    expect(edit(title, fileName)).toBeNull();
+  });
+
+  it('asks for a sheet in another directory, even when trusted', () => {
+    expect(edit('Update file', path.join(dev, 'projects/app/a.md'), { trusted: [dev] })).toBeNull();
+  });
+
+  it('asks when a location differs from fileName', () => {
+    expect(
+      edit('Update file', path.join(kb, 'projects/app/overview.md'), {
+        locations: [{ path: path.join(kb, 'AGENTS.md') }],
+      }),
+    ).toBeNull();
+  });
+
+  it('asks when no knowledge directory is configured', () => {
+    expect(
+      edit('Update file', path.join(kb, 'projects/app/overview.md'), {
+        configured: false,
+      }),
+    ).toBeNull();
   });
 });

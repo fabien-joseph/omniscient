@@ -7,31 +7,47 @@ import { isReadOnlyShell } from './read-only-shell.js';
 
 /** Copilot CLI's title for "may I use these paths?", asked before the action's own request. */
 const PATH_REQUEST_TITLE = 'Access paths outside trusted directories';
+/** Edit titles allowed for knowledge-base sheets (moves, deletions and others still ask). */
+const SHEET_EDIT_TITLES = new Set(['Create file', 'Update file']);
+/** Agent instruction files (lowercase): even nested under projects/, they steer the agent. */
+const INSTRUCTION_FILES = new Set([
+  'agents.md',
+  'claude.md',
+  'gemini.md',
+  'copilot-instructions.md',
+]);
 
 /**
- * The option to answer without asking the user, for requests that only read; null to ask them.
+ * The option to answer without asking the user, or null to ask them.
  *
  * Copilot CLI's terminal runs read-only commands without asking and honors `--add-dir`. Over ACP
- * (1.0.129) it does neither: it asks twice for a mere `ls`, with no "Always allow". Only these are
+ * (1.0.129) it does neither: it asks twice for a mere `ls`, with no "Always allow". These are
  * answered here: the paths of the `--add-dir` directories, the commands Copilot marks read-only,
- * and lines of
- * known reading programs it does not mark (`git -C <dir> status`). Allowing a path does not
- * allow a change there: Copilot then asks for the edit or the command itself.
+ * lines of known reading programs it does not mark (`git -C <dir> status`), and creating or
+ * updating Markdown sheets in the knowledge base (`system-map.md`, `glossary.md`, and files under
+ * `projects/` except hidden paths and agent instruction files). Allowing a path does not allow a
+ * change there: Copilot then asks for the edit or the command itself.
  */
 export function autoApproval(
   params: RequestPermissionRequest,
   trustedDirs: readonly string[],
+  knowledgeDir?: string,
 ): string | null {
   const allow = params.options.find((option) => option.kind === 'allow_once');
-  return allow && onlyReads(params, trustedDirs) ? allow.optionId : null;
+  return allow && isAutoApproved(params, trustedDirs, knowledgeDir) ? allow.optionId : null;
 }
 
-function onlyReads(params: RequestPermissionRequest, trustedDirs: readonly string[]): boolean {
+function isAutoApproved(
+  params: RequestPermissionRequest,
+  trustedDirs: readonly string[],
+  knowledgeDir?: string,
+): boolean {
   const { title, kind, rawInput } = params.toolCall;
   if (kind === 'read' && title === PATH_REQUEST_TITLE) {
     const paths = field(rawInput, 'path');
     return typeof paths === 'string' && arePathsTrusted(paths, trustedDirs);
   }
+  if (kind === 'edit') return isKnowledgeSheet(params, knowledgeDir);
   if (kind !== 'execute') return false;
   if (field(params._meta?.['github.com/copilot'], 'readOnly') === true) return true;
   const command = field(rawInput, 'command');
@@ -39,6 +55,33 @@ function onlyReads(params: RequestPermissionRequest, trustedDirs: readonly strin
   return typeof command === 'string' && Array.isArray(commands)
     ? isReadOnlyShell(command, commands)
     : false;
+}
+
+function isKnowledgeSheet(
+  params: RequestPermissionRequest,
+  knowledgeDir: string | undefined,
+): boolean {
+  const { title, kind, rawInput, locations } = params.toolCall;
+  if (!knowledgeDir || kind !== 'edit' || !title || !SHEET_EDIT_TITLES.has(title)) return false;
+  const fileName = field(rawInput, 'fileName');
+  if (typeof fileName !== 'string' || !path.isAbsolute(fileName)) return false;
+  if (locations?.some((location) => location.path !== fileName)) return false;
+  const root = realPath(knowledgeDir);
+  const real = realPath(fileName);
+  if (!isInside(real, root)) return false;
+  const relative = path.relative(root, real);
+  const isSheet =
+    relative === 'system-map.md' ||
+    relative === 'glossary.md' ||
+    (relative.startsWith('projects/') && relative.endsWith('.md'));
+  if (!isSheet) return false;
+  if (relative.split('/').some((segment) => segment.startsWith('.'))) return false;
+  return !isInstructionFile(path.basename(relative));
+}
+
+function isInstructionFile(fileName: string): boolean {
+  const lower = fileName.toLowerCase();
+  return INSTRUCTION_FILES.has(lower) || lower.endsWith('.instructions.md');
 }
 
 function field(value: unknown, key: string): unknown {
