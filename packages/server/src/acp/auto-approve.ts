@@ -14,7 +14,8 @@ const PATH_REQUEST_TITLE = 'Access paths outside trusted directories';
  * Copilot CLI's terminal runs read-only commands without asking and honors `--add-dir`. Over ACP
  * (1.0.129) it does neither: it asks twice for a mere `ls`, with no "Always allow". Only these are
  * answered here: the paths of the `--add-dir` directories, the commands Copilot marks read-only,
- * and the read-only git commands it does not mark (`git -C <dir> status`). Allowing a path does not
+ * and lines of
+ * known reading programs it does not mark (`git -C <dir> status`). Allowing a path does not
  * allow a change there: Copilot then asks for the edit or the command itself.
  */
 export function autoApproval(

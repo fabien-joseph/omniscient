@@ -34,8 +34,8 @@ Browser  ──WebSocket──▶  Omniscient server    ──stdio (ACP)──�
   server's own origin (protection against DNS rebinding and cross-site WebSocket hijacking).
 - Every request from the agent to change something (writing a file, running a command…) is shown in
   the UI and waits for your decision. Omniscient answers by itself only the requests that just read:
-  the commands GitHub Copilot CLI marks read-only (such as `ls`), read-only git commands
-  (`git -C <dir> status`), and access to the directories given to the agent with `--add-dir` (the
+  the commands GitHub Copilot CLI marks read-only (such as `ls`), others
+  known to only read (`git -C <dir> status`, `ls` in a loop, `awk`…), and access to the directories given to the agent with `--add-dir` (the
   knowledge base and the projects' `root` are added for you). Copilot CLI does the same in its
   terminal, but over ACP it asks for each of them. Reading elsewhere still asks.
 
