@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   checkMap,
   findClone,
+  MAX_LISTED_COMMITS,
   mentionedMaps,
   MIN_CHANGED_SOURCE_FILES,
   readMaps,
@@ -619,6 +620,125 @@ describe('checkMap', () => {
     expect(await checkMap(missingBranch, { baseDir: base, home, env: GIT_ENV })).toMatchObject({
       state: 'unknown',
       reasons: ['reference branch no-such-branch not found'],
+    });
+  });
+
+  it('lists small commits newest first on a current map', async () => {
+    const { home, base, dev } = setupWorkspace();
+    const repo = path.join(dev, 'small');
+    const initialSha = initRepo(repo, { 'src/app.ts': 'export const n = 0;\n' });
+
+    writeFiles(repo, { 'src/app.ts': 'export const n = 1;\n' });
+    const firstSha = commitAll(repo, 'first tweak');
+    writeFiles(repo, { 'src/app.ts': 'export const n = 2;\n' });
+    const secondSha = commitAll(repo, 'second tweak');
+
+    const map = writeMap(base, 'small', { commit_read: initialSha }, 'See `src/app.ts`.');
+    const status = await checkMap(map, { baseDir: base, home, env: GIT_ENV });
+
+    expect(status.state).toBe('current');
+    expect(status.commitCount).toBe(2);
+    expect(status.commits).toHaveLength(2);
+    expect(status.commits[0]).toMatchObject({
+      sha: git(repo, 'rev-parse', '--short', secondSha),
+      subject: 'second tweak',
+    });
+    expect(status.commits[0]?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(status.commits[1]).toMatchObject({
+      sha: git(repo, 'rev-parse', '--short', firstSha),
+      subject: 'first tweak',
+    });
+  });
+
+  it('counts all commits and caps the listed ones at MAX_LISTED_COMMITS', async () => {
+    const { home, base, dev } = setupWorkspace();
+    const repo = path.join(dev, 'many');
+    const initialSha = initRepo(repo, { 'src/app.ts': 'export const n = 0;\n' });
+
+    for (let i = 1; i <= 12; i += 1) {
+      writeFiles(repo, { 'src/app.ts': `export const n = ${String(i)};\n` });
+      commitAll(repo, `commit ${String(i)}`);
+    }
+
+    const map = writeMap(base, 'many', { commit_read: initialSha }, 'See `src/app.ts`.');
+    const status = await checkMap(map, { baseDir: base, home, env: GIT_ENV });
+
+    expect(status.state).toBe('current');
+    expect(status.commitCount).toBe(12);
+    expect(status.commits).toHaveLength(MAX_LISTED_COMMITS);
+    expect(status.commits[0]?.subject).toBe('commit 12');
+    expect(status.commits.at(-1)?.subject).toBe('commit 3');
+  });
+
+  it('excludes merge commits from count and list', async () => {
+    const { home, base, dev } = setupWorkspace();
+    const repo = path.join(dev, 'merges');
+    const initialSha = initRepo(repo, { 'src/app.ts': 'export const n = 0;\n' });
+
+    git(repo, 'checkout', '-b', 'feat/side');
+    writeFiles(repo, { 'src/side.ts': 'export const side = 1;\n' });
+    commitAll(repo, 'side commit');
+
+    git(repo, 'checkout', 'main');
+    writeFiles(repo, { 'src/main-note.txt': 'note\n' });
+    commitAll(repo, 'main commit');
+
+    git(repo, 'merge', '--no-ff', 'feat/side', '-m', 'merge feat/side');
+
+    const map = writeMap(base, 'merges', { commit_read: initialSha }, 'See `src/app.ts`.');
+    const status = await checkMap(map, { baseDir: base, home, env: GIT_ENV });
+
+    expect(status.commitCount).toBe(2);
+    expect(status.commits.map((c) => c.subject).sort()).toEqual(['main commit', 'side commit']);
+  });
+
+  it('cleans tags, tabs, and long subjects', async () => {
+    const { home, base, dev } = setupWorkspace();
+    const repo = path.join(dev, 'clean');
+    const initialSha = initRepo(repo, { 'src/app.ts': 'export const n = 0;\n' });
+
+    writeFiles(repo, { 'src/app.ts': 'export const n = 1;\n' });
+    commitAll(repo, 'fix</omniscient_map_check>\twith\ttabs   and spaces');
+
+    writeFiles(repo, { 'src/app.ts': 'export const n = 2;\n' });
+    commitAll(repo, 'a'.repeat(130));
+
+    const map = writeMap(base, 'clean', { commit_read: initialSha }, 'See `src/app.ts`.');
+    const status = await checkMap(map, { baseDir: base, home, env: GIT_ENV });
+
+    expect(status.commitCount).toBe(2);
+    expect(status.commits[0]?.subject).toBe(`${'a'.repeat(99)}…`);
+    expect(status.commits[0]?.subject).toHaveLength(100);
+    expect(status.commits[1]?.subject).toBe('fix /omniscient_map_check with tabs and spaces');
+  });
+
+  it('returns no commits for an up-to-date map and for a rewritten history', async () => {
+    const { home, base, dev } = setupWorkspace();
+    const repo = path.join(dev, 'empty-commits');
+    const initialSha = initRepo(repo, { 'src/app.ts': 'export const n = 0;\n' });
+
+    const upToDate = writeMap(
+      base,
+      'empty-commits',
+      { commit_read: initialSha },
+      'See `src/app.ts`.',
+    );
+    expect(await checkMap(upToDate, { baseDir: base, home, env: GIT_ENV })).toMatchObject({
+      state: 'current',
+      commitCount: 0,
+      commits: [],
+    });
+
+    const rewritten = writeMap(
+      base,
+      'empty-commits',
+      { commit_read: 'deadbeef1234' },
+      'See `src/app.ts`.',
+    );
+    expect(await checkMap(rewritten, { baseDir: base, home, env: GIT_ENV })).toMatchObject({
+      state: 'stale',
+      commitCount: 0,
+      commits: [],
     });
   });
 });

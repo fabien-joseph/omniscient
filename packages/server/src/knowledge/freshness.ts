@@ -17,6 +17,10 @@ export const MIN_CHANGED_SOURCE_RATIO = 0.1;
 export const LARGE_NEW_FOLDER_FILES = 10;
 /** Maximum number of names listed per staleness reason before summarizing the rest. */
 export const MAX_LISTED_ITEMS = 5;
+/** Maximum number of recent commits listed in a map status. */
+export const MAX_LISTED_COMMITS = 10;
+/** Maximum length of a cleaned commit subject placed in a prompt. */
+const MAX_COMMIT_SUBJECT_LENGTH = 100;
 /** Names shorter than this are ignored by `mentionedMaps` to avoid noisy matches. */
 export const MIN_MENTION_LENGTH = 2;
 /** Minimum identifier length checked against removed diff lines. */
@@ -91,6 +95,13 @@ export interface ProjectMap {
 /** Freshness verdict for a project map. */
 export type MapState = 'current' | 'stale' | 'unknown';
 
+/** A commit on the reference branch since `commit_read`. */
+export interface MapCommit {
+  sha: string;
+  date: string;
+  subject: string;
+}
+
 /** Result of checking a project map against its repository. */
 export interface MapStatus {
   project: string;
@@ -106,6 +117,10 @@ export interface MapStatus {
   commitRead?: string;
   /** Number of changed files (including non-source files) between `commitRead` and `target`. */
   changedFiles: number;
+  /** Number of non-merge commits between `commitRead` and `target`. */
+  commitCount: number;
+  /** Latest non-merge commits between `commitRead` and `target`, newest first. */
+  commits: MapCommit[];
   /** `false` when `origin` could not be reached or fetching was disabled. */
   fetched: boolean;
 }
@@ -228,6 +243,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
       state: 'unknown',
       reasons: ['clone not found'],
       changedFiles: 0,
+      ...emptyCommits(),
       fetched: false,
     };
   }
@@ -240,6 +256,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
       clone,
       commitRead: map.commitRead,
       changedFiles: 0,
+      ...emptyCommits(),
       fetched: false,
     };
   }
@@ -251,6 +268,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
       reasons: ['commit_read is missing'],
       clone,
       changedFiles: 0,
+      ...emptyCommits(),
       fetched: false,
     };
   }
@@ -263,6 +281,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
       clone,
       commitRead: map.commitRead,
       changedFiles: 0,
+      ...emptyCommits(),
       fetched: false,
     };
   }
@@ -285,6 +304,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
         clone,
         commitRead: map.commitRead,
         changedFiles: 0,
+        ...emptyCommits(),
         fetched,
       };
     }
@@ -302,6 +322,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
         target,
         commitRead: map.commitRead,
         changedFiles: 0,
+        ...emptyCommits(),
         fetched,
       };
     }
@@ -316,14 +337,16 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
         target,
         commitRead: map.commitRead,
         changedFiles: 0,
+        ...emptyCommits(),
         fetched,
       };
     }
 
-    const changes = await diffNameStatus(clone, readFull, target, baseEnv);
-    const [oldTree, newTree] = await Promise.all([
+    const [changes, oldTree, newTree, recentCommits] = await Promise.all([
+      diffNameStatus(clone, readFull, target, baseEnv),
       listTree(clone, readFull, baseEnv),
       listTree(clone, target, baseEnv),
+      listCommits(clone, readFull, target, baseEnv),
     ]);
 
     const oldFiles = new Set(oldTree);
@@ -384,6 +407,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
       target,
       commitRead: map.commitRead,
       changedFiles: changes.length,
+      ...recentCommits,
       fetched,
     };
   } catch (error) {
@@ -398,6 +422,7 @@ export async function checkMap(map: ProjectMap, options: CheckMapOptions): Promi
       ...(target !== undefined ? { target } : {}),
       commitRead: map.commitRead,
       changedFiles: 0,
+      ...emptyCommits(),
       fetched,
     };
   }
@@ -958,6 +983,68 @@ function findNewFolders(
     if (noticed && count >= MIN_NEW_FOLDER_FILES) results.push({ path: dir, count });
   }
   return results;
+}
+
+function emptyCommits(): Pick<MapStatus, 'commitCount' | 'commits'> {
+  return { commitCount: 0, commits: [] };
+}
+
+/**
+ * Strip control characters and angle brackets from untrusted commit subjects before they enter a
+ * prompt, so a subject cannot inject tags or break note formatting.
+ */
+function cleanCommitSubject(raw: string): string {
+  const cleaned = raw
+    .replace(/[\p{Cc}<>]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length <= MAX_COMMIT_SUBJECT_LENGTH) return cleaned;
+  return `${cleaned.slice(0, MAX_COMMIT_SUBJECT_LENGTH - 1)}…`;
+}
+
+async function listCommits(
+  clone: string,
+  from: string,
+  to: string,
+  baseEnv: NodeJS.ProcessEnv,
+): Promise<Pick<MapStatus, 'commitCount' | 'commits'>> {
+  const range = `${from}..${to}`;
+  const [countRes, logRes] = await Promise.all([
+    runGit(clone, ['rev-list', '--count', '--no-merges', range], baseEnv),
+    runGit(
+      clone,
+      [
+        'log',
+        '--no-merges',
+        '--no-show-signature',
+        '--no-color',
+        '-n',
+        String(MAX_LISTED_COMMITS),
+        '--format=%h%x09%cs%x09%s',
+        range,
+      ],
+      baseEnv,
+    ),
+  ]);
+
+  const parsedCount = Number.parseInt(countRes.stdout.trim(), 10);
+  const commitCount = Number.isNaN(parsedCount) ? 0 : parsedCount;
+
+  const commits: MapCommit[] = [];
+  for (const line of logRes.stdout.split(/\r?\n/)) {
+    if (line === '') continue;
+    const firstTab = line.indexOf('\t');
+    if (firstTab === -1) continue;
+    const secondTab = line.indexOf('\t', firstTab + 1);
+    if (secondTab === -1) continue;
+    commits.push({
+      sha: line.slice(0, firstTab),
+      date: line.slice(firstTab + 1, secondTab),
+      subject: cleanCommitSubject(line.slice(secondTab + 1)),
+    });
+  }
+
+  return { commitCount, commits };
 }
 
 function formatList(items: readonly string[]): string {

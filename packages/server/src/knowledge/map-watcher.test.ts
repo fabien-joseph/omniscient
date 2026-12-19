@@ -377,6 +377,8 @@ describe('MapWatcher', () => {
               target: 'abcdef1234567890',
               commitRead: 'abcdef1234567890',
               changedFiles: 0,
+              commitCount: 0,
+              commits: [],
               fetched: true,
             });
           };
@@ -419,6 +421,8 @@ describe('MapWatcher', () => {
         target: '1234567890abcdef',
         commitRead: '1234567890abcdef',
         changedFiles: 0,
+        commitCount: 0,
+        commits: [],
         fetched: !opts.fetch,
       });
     });
@@ -546,5 +550,128 @@ describe('MapWatcher', () => {
 
     expect(watcher.items[0]?.updating).toBe(false);
     expect(logs.some((line) => line.includes('map settle failed'))).toBe(true);
+  });
+
+  it('lists recent commits on a current map (singular and latest 10)', async () => {
+    const { home, base, dev } = setupBase();
+    const { repo } = addProjectAndMap(base, dev, 'orders', { stale: false });
+
+    const singleCheck = vi.fn((map: ProjectMap): Promise<MapStatus> => {
+      return Promise.resolve({
+        project: map.id,
+        state: 'current',
+        reasons: [],
+        clone: repo,
+        ref: 'main',
+        target: '1111111111111111',
+        commitRead: '0000000000000000',
+        changedFiles: 1,
+        commitCount: 1,
+        commits: [{ sha: 'abc1234', date: '2026-12-19', subject: 'fix typo' }],
+        fetched: true,
+      });
+    });
+
+    const singleWatcher = new MapWatcher({
+      baseDir: base,
+      home,
+      env: GIT_ENV,
+      log: () => undefined,
+      onChange: () => undefined,
+      check: singleCheck,
+    });
+
+    const single = await singleWatcher.prepare('orders please', new Set());
+    expect(single?.text).toContain(
+      [
+        `orders: the map is current with main. Do not check its age yourself. Its clone: ${repo}`,
+        '1 commit on main since the map was written, newest first:',
+        '- abc1234 (2026-12-19) fix typo',
+        `A title says what was intended, not what the code does: when one concerns the question, read it (git -C ${repo} show <sha>) before relying on it.`,
+      ].join('\n'),
+    );
+
+    const manyCommits = Array.from({ length: 10 }, (_, idx) => ({
+      sha: `sha${String(12 - idx)}`,
+      date: '2026-12-19',
+      subject: `change ${String(12 - idx)}`,
+    }));
+    const manyCheck = vi.fn((map: ProjectMap): Promise<MapStatus> => {
+      return Promise.resolve({
+        project: map.id,
+        state: 'current',
+        reasons: [],
+        clone: repo,
+        ref: 'main',
+        target: '2222222222222222',
+        commitRead: '0000000000000000',
+        changedFiles: 12,
+        commitCount: 12,
+        commits: manyCommits,
+        fetched: true,
+      });
+    });
+
+    const manyWatcher = new MapWatcher({
+      baseDir: base,
+      home,
+      env: GIT_ENV,
+      log: () => undefined,
+      onChange: () => undefined,
+      check: manyCheck,
+    });
+
+    const many = await manyWatcher.prepare('orders again', new Set());
+    expect(many?.text).toContain('12 commits on main since the map was written, the latest 10:');
+    expect(many?.text).toContain('- sha12 (2026-12-19) change 12');
+    expect(many?.text).toContain('- sha3 (2026-12-19) change 3');
+  });
+
+  it('lists recent commits after the reasons on a stale map and keeps existing line order', async () => {
+    const { home, base, dev } = setupBase();
+    const { repo, initialSha, targetSha } = addProjectAndMap(base, dev, 'orders', {
+      stale: true,
+    });
+    writeFiles(repo, { 'src/v2.ts': 'export const v2 = 2;\n' });
+    const latestSha = commitAll(repo, 'second change on main');
+
+    const watcher = new MapWatcher({
+      baseDir: base,
+      home,
+      env: GIT_ENV,
+      log: () => undefined,
+      onChange: () => undefined,
+    });
+
+    const report = await watcher.prepare('Check orders', new Set());
+    const text = report?.text ?? '';
+    const shortTarget = latestSha.slice(0, 12);
+    const shortFirst = git(repo, 'rev-parse', '--short', targetSha);
+    const shortLatest = git(repo, 'rev-parse', '--short', latestSha);
+
+    const reasonIdx = text.indexOf('- cited path gone: src/main.ts');
+    const commitsIdx = text.indexOf('2 commits on main since the map was written, newest first:');
+    const firstCommitIdx = text.indexOf(`- ${shortLatest} (`);
+    const secondCommitIdx = text.indexOf(`- ${shortFirst} (`);
+    const warningIdx = text.indexOf(
+      `A title says what was intended, not what the code does: when one concerns the question, read it (git -C ${repo} show <sha>) before relying on it.`,
+    );
+    const trustIdx = text.indexOf(
+      `Where the map and the code differ, trust the code. Search beyond the zones the map names. Its clone: ${repo}`,
+    );
+    const footerIdx = text.indexOf(
+      'Only answer the user. Another conversation is updating this map right now',
+    );
+
+    expect(text).toContain(
+      `orders: the map is STALE. It describes ${initialSha}; main is now at ${shortTarget} (2 files changed):`,
+    );
+    expect(reasonIdx).toBeGreaterThan(-1);
+    expect(commitsIdx).toBeGreaterThan(reasonIdx);
+    expect(firstCommitIdx).toBeGreaterThan(commitsIdx);
+    expect(secondCommitIdx).toBeGreaterThan(firstCommitIdx);
+    expect(warningIdx).toBeGreaterThan(secondCommitIdx);
+    expect(trustIdx).toBeGreaterThan(warningIdx);
+    expect(footerIdx).toBeGreaterThan(trustIdx);
   });
 });

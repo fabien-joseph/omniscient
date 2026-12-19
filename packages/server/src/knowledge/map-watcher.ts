@@ -579,6 +579,25 @@ function matchesCommit(commitRead: string, target: string): boolean {
 
 type ReportedFooter = 'none' | 'elsewhere' | 'button';
 
+/**
+ * List the recent non-merge commits since the map was written, reminding the agent that commit
+ * titles reflect intent rather than guaranteed behavior.
+ */
+function formatCommits(status: MapStatus, ref: string): string[] {
+  if (status.commitCount === 0) return [];
+  const noun = status.commitCount === 1 ? 'commit' : 'commits';
+  const order =
+    status.commitCount > status.commits.length
+      ? `the latest ${String(status.commits.length)}`
+      : 'newest first';
+  const clone = status.clone ?? '<clone>';
+  return [
+    `${String(status.commitCount)} ${noun} on ${ref} since the map was written, ${order}:`,
+    ...status.commits.map((commit) => `- ${commit.sha} (${commit.date}) ${commit.subject}`),
+    `A title says what was intended, not what the code does: when one concerns the question, read it (git -C ${clone} show <sha>) before relying on it.`,
+  ];
+}
+
 function formatReported(
   map: ProjectMap,
   status: MapStatus,
@@ -588,14 +607,19 @@ function formatReported(
   const ref = status.ref ?? map.branch;
   // Given, not left to guess: a small model looks in the wrong folders, and the user is asked.
   const cloneLine = status.clone !== undefined ? ` Its clone: ${status.clone}` : '';
+  const commitLines = formatCommits(status, ref);
   if (status.state === 'current') {
-    return `${map.id}: the map is current with ${ref}. Do not check its age yourself.${cloneLine}`;
+    return [
+      `${map.id}: the map is current with ${ref}. Do not check its age yourself.${cloneLine}`,
+      ...commitLines,
+    ].join('\n');
   }
 
   const shortTarget = (status.target ?? '').slice(0, COMMIT_READ_LENGTH);
   const lines = [
     `${map.id}: the map is STALE. It describes ${status.commitRead ?? 'unknown'}; ${ref} is now at ${shortTarget} (${String(status.changedFiles)} files changed):`,
     ...status.reasons.map((reason) => `- ${reason}`),
+    ...commitLines,
     `Where the map and the code differ, trust the code. Search beyond the zones the map names.${cloneLine}`,
   ];
   if (!status.fetched) {

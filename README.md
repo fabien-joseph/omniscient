@@ -110,7 +110,7 @@ but it works on any Linux or macOS machine.
   (a `git fetch` and a comparison: no model, and your branch and files are left alone). It counts as
   out of date when a file or a name it cites is gone, a new folder appeared, or much of the code
   changed; a small change does not matter. The sidebar lists those maps, each with an **Update**
-  button. When a message names such a project, the agent is told to rely on the main branch, and the
+  button. When a message names a project, the agent gets its latest commits since the map was written; when the map is out of date, it is told to rely on the main branch, and the
   map is updated in a conversation of its own. Omniscient commits the result in the base, never
   pushes it. The update on a message needs "Commit on the default branch" in the base's Team rules
 
