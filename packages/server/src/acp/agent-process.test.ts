@@ -22,10 +22,10 @@ afterEach(async () => {
   await Promise.all(agents.splice(0).map((agent) => agent.stop()));
 });
 
-async function start(delayMs = 0, env: Record<string, string> = {}) {
+async function start(delayMs = 0, env: Record<string, string> = {}, args: string[] = []) {
   const agent = await startAgent({
     command: process.execPath,
-    args: [MOCK_AGENT],
+    args: [MOCK_AGENT, ...args],
     cwd: process.cwd(),
     env: {
       ...process.env,
@@ -101,6 +101,28 @@ describe('startAgent (with the mock agent)', () => {
     await expect(session.prompt('hello')).resolves.toBe('end_turn');
     expect(events.length).toBeGreaterThan(3);
     expect(text()).toContain('You said: **hello**');
+  });
+
+  it('answers requests that only read, and forwards the others', async () => {
+    const agent = await start(0, {}, ['--add-dir', '/mock/trusted']);
+    const { handlers, permissionRequests, text } = recorder(() =>
+      Promise.resolve({ optionId: 'reject-once' }),
+    );
+    const session = await agent.newSession(process.cwd(), handlers);
+    await session.prompt('read-only');
+    expect(permissionRequests.map((r) => r.toolCall.title)).toEqual(['rm /mock/trusted/a']);
+    expect(text()).toBe('Answers: allow-once, allow-once, reject-once');
+  });
+
+  it('asks before reading a directory that was not added', async () => {
+    const agent = await start();
+    const { handlers, permissionRequests } = recorder();
+    const session = await agent.newSession(process.cwd(), handlers);
+    await session.prompt('read-only');
+    expect(permissionRequests.map((r) => r.toolCall.title)).toEqual([
+      'Access paths outside trusted directories',
+      'rm /mock/trusted/a',
+    ]);
   });
 
   it('forwards a permission request and the chosen option', async () => {

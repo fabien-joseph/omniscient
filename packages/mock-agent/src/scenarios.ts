@@ -6,6 +6,8 @@ export const SCENARIOS = {
   markdown: 'Streams a Markdown answer with a code block and a diff (default)',
   permission: 'Asks permission to edit a file, then reports the outcome',
   permissions: 'Asks permission to edit two files at once, then reports the outcome',
+  'read-only':
+    'Asks to read /mock/trusted, then to run ls and rm there, like Copilot CLI; reports the answers',
   error: 'Fails the prompt with a JSON-RPC error',
   crash: 'Exits the agent process abruptly',
   slow: 'Streams slowly for a long time, until cancelled',

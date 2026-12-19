@@ -32,10 +32,12 @@ Browser  ──WebSocket──▶  Omniscient server    ──stdio (ACP)──�
 - The server listens on `127.0.0.1` only and serves the web UI.
 - Only requests addressed to `127.0.0.1`/`localhost` are served, and the WebSocket only accepts the
   server's own origin (protection against DNS rebinding and cross-site WebSocket hijacking).
-- Every permission request from the agent (writing a file, running a command…) is shown in the UI and waits
-  for your decision: Omniscient never approves anything on its own. The agent decides which actions need
-  permission: GitHub Copilot CLI, for example, runs commands it considers read-only (such as `ls`) without
-  asking.
+- Every request from the agent to change something (writing a file, running a command…) is shown in
+  the UI and waits for your decision. Omniscient answers by itself only the requests that just read:
+  the commands GitHub Copilot CLI marks read-only (such as `ls`), read-only git commands
+  (`git -C <dir> status`), and access to the directories given to the agent with `--add-dir` (the
+  knowledge base and the projects' `root` are added for you). Copilot CLI does the same in its
+  terminal, but over ACP it asks for each of them. Reading elsewhere still asks.
 
 It is designed to run inside WSL and be opened from a browser on Windows through WSL2's localhost forwarding,
 but it works on any Linux or macOS machine.

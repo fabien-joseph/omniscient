@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { addedDirs, expandHome } from '../agent-args.js';
 import { isCopilotCommand } from '../copilot/index.js';
 
 /** What the agent needs to use the knowledge base from any conversation (ADR 0043). */
@@ -17,7 +18,8 @@ const NONE: KnowledgeAccess = { args: [], env: {}, notes: [] };
 /**
  * For Copilot CLI, when the knowledge base exists:
  * - `--add-dir` on the projects' root (`root` of `locations.local.yaml`, else `locations.yaml`), so
- *   the agent reads the projects' code without a permission request for every file;
+ *   the agent reads the projects' code without a permission request for every file (over ACP,
+ *   Copilot CLI 1.0.129 asks anyway: `acp/auto-approve.ts` answers);
  * - `--add-dir` on the base, for conversations opened in another folder;
  * - the base in `COPILOT_CUSTOM_INSTRUCTIONS_DIRS`, so those conversations know its AGENTS.md
  *   (Copilot CLI 1.0.129 then gives its path, not its content; in the base itself it does not load
@@ -32,7 +34,7 @@ export function knowledgeAccess(
 ): KnowledgeAccess {
   if (!isCopilotCommand(agent.command) || !isDirectory(knowledgeDir)) return NONE;
 
-  const already = addedDirs(agent.args).map((dir) => path.resolve(expandHome(dir, home)));
+  const already = addedDirs(agent.args, home);
   const args: string[] = [];
   const notes: string[] = [];
   const add = (dir: string) => {
@@ -92,22 +94,6 @@ function topLevelValue(text: string, key: string): string | undefined {
     return value === '' ? undefined : value;
   }
   return undefined;
-}
-
-/** `~`, `~/…`, `$HOME` and `${HOME}` at the start of a path. */
-function expandHome(value: string, home: string): string {
-  return value.replace(/^(~|\$\{HOME\}|\$HOME)(?=$|\/)/, home);
-}
-
-/** Directories given with `--add-dir <dir>` or `--add-dir=<dir>`. */
-function addedDirs(args: readonly string[]): string[] {
-  const dirs: string[] = [];
-  args.forEach((arg, i) => {
-    const next = args[i + 1];
-    if (arg === '--add-dir' && next !== undefined) dirs.push(next);
-    else if (arg.startsWith('--add-dir=')) dirs.push(arg.slice('--add-dir='.length));
-  });
-  return dirs;
 }
 
 function isDirectory(dir: string): boolean {

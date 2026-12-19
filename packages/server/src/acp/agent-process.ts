@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { Readable, Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import {
@@ -27,6 +28,8 @@ import type {
   SessionSetting,
   StopReason,
 } from '@omniscient/shared';
+import { addedDirs } from '../agent-args.js';
+import { autoApproval } from './auto-approve.js';
 import {
   isSettingChoiceAllowed,
   toAgentEvent,
@@ -179,6 +182,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
 
   const sessions = new Map<string, SessionEntry>();
   const debug = options.onDebug ?? (() => undefined);
+  const trustedDirs = addedDirs(options.args, homedir(), options.cwd);
 
   const connection: ClientConnection = client({ name: 'omniscient' })
     .onNotification(methods.client.session.update, ({ params }) => {
@@ -208,6 +212,11 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         const session = sessions.get(params.sessionId);
         if (!session) {
           return { outcome: { outcome: 'cancelled' } };
+        }
+        const approved = autoApproval(params, trustedDirs);
+        if (approved !== null) {
+          debug(`-> ${approved} (only reads: the user is not asked)`);
+          return { outcome: { outcome: 'selected', optionId: approved } };
         }
         const controller = new AbortController();
         const abort = () => {

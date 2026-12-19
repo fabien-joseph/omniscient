@@ -427,6 +427,8 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
       return runPermission(turn);
     case 'permissions':
       return runPermissions(turn);
+    case 'read-only':
+      return runReadOnly(turn);
     case 'question':
       return askQuestion(turn, 'Which color do you prefer?', {
         type: 'object',
@@ -732,6 +734,36 @@ async function runPermissions(turn: TurnContext): Promise<StopReason> {
     turn,
     edited.length === 0 ? 'I did not change any file.' : `Done: ${edited.join(', ')} updated.`,
   );
+  return 'end_turn';
+}
+
+/** Copilot CLI's requests over ACP: the path first, then each command, marked when it only reads. */
+async function runReadOnly(turn: TurnContext): Promise<StopReason> {
+  const { client, params } = turn;
+  const ask = async (title: string, command?: string): Promise<string> => {
+    const { outcome } = await client.request(methods.client.session.requestPermission, {
+      sessionId: params.sessionId,
+      toolCall: {
+        toolCallId: `mock-tool-${String(nextMessageId++)}`,
+        title,
+        kind: command ? 'execute' : 'read',
+        rawInput: command ? { command: title, commands: [command] } : { path: '/mock/trusted' },
+      },
+      options: [
+        { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+        { optionId: 'reject-once', name: 'Deny', kind: 'reject_once' },
+      ],
+      ...(command === 'ls' ? { _meta: { 'github.com/copilot': { readOnly: true } } } : {}),
+    });
+    throwIfCancelled(turn.signal);
+    return outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome;
+  };
+  const answers = [
+    await ask('Access paths outside trusted directories'),
+    await ask('ls /mock/trusted', 'ls'),
+    await ask('rm /mock/trusted/a', 'rm'),
+  ];
+  await streamText(turn, `Answers: ${answers.join(', ')}`);
   return 'end_turn';
 }
 
