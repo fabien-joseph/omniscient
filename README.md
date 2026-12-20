@@ -101,7 +101,7 @@ but it works on any Linux or macOS machine.
 - Export a conversation as Markdown; light, dark or system theme (one button, bottom left)
 - A **knowledge base** about your projects, written by the agent: `omniscient init`
   creates `~/omniscient-knowledge` (a git repository of Markdown sheets: rules for the agent, one
-  short map per project, who calls whom, reviews), Omniscient starts in it and gives Copilot CLI
+  short map per project, who calls whom), Omniscient starts in it and gives Copilot CLI
   access to your projects' clones. Ask in plain words ("explore the project X", "how do returns work
   in Y?"): the agent opens the maps, goes to the right code and answers from it. Most useful for questions across several projects. The base works
   with Copilot CLI alone too; `omniscient upgrade` brings its rules up to date
@@ -111,8 +111,10 @@ but it works on any Linux or macOS machine.
   out of date when a file or a name it cites is gone, a new folder appeared, or much of the code
   changed; a small change does not matter. The sidebar lists those maps, each with an **Update**
   button. When a message names a project, the agent gets its latest commits since the map was written; when the map is out of date, it is told to rely on the main branch, and the
-  map is updated in a conversation of its own. Omniscient commits the result in the base, never
-  pushes it. The update on a message needs "Commit on the default branch" in the base's Team rules
+  map is updated in a conversation of its own. By default, Omniscient checks the change for secrets,
+  commits it on the default branch and pushes (`scripts/publish.sh` from the kit). To work through
+  review branches instead, add `"Use review branches."` in the base's Team rules: automatic updates
+  on a message are then turned off, and pushing and merging are yours
 
 ## Requirements
 

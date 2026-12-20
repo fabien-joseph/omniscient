@@ -1,9 +1,18 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_KIT_DIR } from './kit.js';
 import { KIT_VERSION } from './kit-version.js';
+import { usesReviewBranches } from './map-watcher.js';
 
 /** The base cannot be upgraded as it is: nothing was changed. */
 export class UpgradeError extends Error {}
@@ -70,7 +79,21 @@ const CONTENT = new Set([
 const AGENTS = 'AGENTS.md';
 const GITIGNORE = '.gitignore';
 
+/** Kit files removed in newer versions; deleted from a base only when unchanged since the manifest. */
+const RETIRED_FILES = ['.github/skills/kb-fix/SKILL.md', '.github/agents/kb-reviewer.agent.md'];
+
 const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
+
+/** Removes empty parent directories of `file`, stopping strictly inside `baseDir`. */
+function pruneEmptyDirs(baseDir: string, file: string): void {
+  const root = path.resolve(baseDir);
+  let current = path.dirname(path.resolve(file));
+  while (current !== root && current.startsWith(root + path.sep)) {
+    if (readdirSync(current).length > 0) break;
+    rmdirSync(current);
+    current = path.dirname(current);
+  }
+}
 
 /** Every file of the kit, as its path in a base (the kit's `gitignore` is `.gitignore` there). */
 export function kitFiles(kitDir: string): Map<string, string> {
@@ -187,6 +210,7 @@ export function upgradeKnowledgeBase(dir: string, options: UpgradeOptions = {}):
   const manifestPath = path.join(dir, MANIFEST);
   const updated: string[] = [];
   const added: string[] = [];
+  const removed: string[] = [];
   const kept: string[] = [];
   const files: Record<string, string> = {};
 
@@ -229,18 +253,43 @@ export function upgradeKnowledgeBase(dir: string, options: UpgradeOptions = {}):
       }
     }
   }
+  // Remove retired kit files when they match the manifest; otherwise keep and report them.
+  for (const rel of RETIRED_FILES) {
+    const target = path.join(dir, rel);
+    if (!existsSync(target)) continue;
+    const before = recorded?.files[rel];
+    if (before !== undefined && before === sha256(readFileSync(target))) {
+      unlinkSync(target);
+      pruneEmptyDirs(dir, target);
+      removed.push(rel);
+    } else {
+      kept.push(`${rel} (retired, changed by hand: review and remove it)`);
+    }
+  }
+
   mkdirSync(path.dirname(manifestPath), { recursive: true });
   writeFileSync(manifestPath, `${JSON.stringify({ version, files }, null, 2)}\n`);
 
   const lines: string[] = [];
-  if (updated.length === 0 && added.length === 0) {
+  if (updated.length === 0 && added.length === 0 && removed.length === 0) {
     lines.push(`The kit files are up to date (v${String(version)}).`);
   } else {
     lines.push(`Kit v${String(version)}:`);
   }
   for (const rel of updated) lines.push(`updated  ${rel}`);
   for (const rel of added) lines.push(`added    ${rel}`);
+  for (const rel of removed) lines.push(`removed  ${rel}`);
   for (const note of kept) lines.push(`kept     ${note}`);
+
+  if (
+    (recorded?.version === undefined || recorded.version < 8) &&
+    version >= 8 &&
+    !usesReviewBranches(dir)
+  ) {
+    lines.push(
+      'Sheets are now committed and pushed on the default branch; to keep review branches, add "- Use review branches." under Team rules in AGENTS.md.',
+    );
+  }
 
   if (git('status', '--porcelain').trim() !== '') {
     try {

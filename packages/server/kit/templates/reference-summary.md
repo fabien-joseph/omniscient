@@ -8,6 +8,7 @@ shared: false # true only when the licence allows committing the conversion
 projects: [<project id>]
 summary_date: <yyyy-mm-dd>
 author: agent (<model's real name, or unknown>)
+last_edit: <computer user> (<model's real name, or unknown>) # who changed the sheet last: whoami, and the model
 status: draft # draft | reviewed
 ---
 

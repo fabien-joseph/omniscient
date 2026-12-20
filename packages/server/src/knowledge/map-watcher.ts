@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { ProjectMapStatus } from '@omniscient/shared';
 import { checkMap, mentionedMaps, readMaps, type MapStatus, type ProjectMap } from './freshness.js';
+import { DEFAULT_KIT_DIR } from './kit.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -18,6 +20,8 @@ const FETCH_CACHE_MS = 10 * 60 * 1000;
 const REFRESH_CONCURRENCY = 2;
 /** Timeout for local git commands in the knowledge base. */
 const GIT_TIMEOUT_MS = 15_000;
+/** Timeout for publishing (includes fetch, secret scan, rebase and push). */
+const PUBLISH_TIMEOUT_MS = 60_000;
 /** Minimum prefix length accepted when matching `commit_read` against the target commit. */
 const MIN_COMMIT_PREFIX = 7;
 /** Length of the commit SHA written into `overview.md` front matter. */
@@ -26,7 +30,7 @@ const COMMIT_READ_LENGTH = 12;
 const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const TEAM_RULES_HEADING_RE = /^##[ \t]+Team rules[ \t]*$/im;
 const NEXT_H2_RE = /^##[ \t]+/m;
-const DIRECT_COMMIT_RE = /commit on the default branch/i;
+const REVIEW_BRANCHES_RE = /use review branches/i;
 
 const NOTE_HEADER =
   'Written by Omniscient after comparing the maps with the code; the user does not see it.';
@@ -227,7 +231,7 @@ export class MapWatcher {
 
       if (toReport.length === 0) return null;
 
-      const directRule = this.hasDirectCommitRule();
+      const directMode = this.usesDirectMode();
       let eligibleBranch: boolean | undefined;
       let autoUpdate: string | null = null;
 
@@ -243,7 +247,7 @@ export class MapWatcher {
           } else if (
             this.updatingProject === null &&
             autoUpdate === null &&
-            directRule &&
+            directMode &&
             item.blocked === undefined
           ) {
             eligibleBranch ??= await this.isOnDirectBranch();
@@ -306,7 +310,7 @@ export class MapWatcher {
         throw new Error(`Uncommitted changes in projects/${map.id}`);
       }
 
-      const commits = this.hasDirectCommitRule() && (await this.isOnDirectBranch());
+      const commits = this.usesDirectMode() && (await this.isOnDirectBranch());
       const update: MapUpdate = {
         project: map.id,
         target: status.target,
@@ -376,15 +380,35 @@ export class MapWatcher {
     if (await this.isPathClean(folder)) return;
 
     const shortTarget = update.target.slice(0, COMMIT_READ_LENGTH);
-    await this.runGit(['add', '--', folder]);
-    await this.runGit([
-      'commit',
-      '-q',
-      '-m',
-      `docs(${update.project}): update the map to ${shortTarget}`,
-      '--',
-      folder,
-    ]);
+    const message = `docs(${update.project}): update the map to ${shortTarget}`;
+    // Always run the kit's own script, never the base's: the base is a shared repository.
+    const script = path.join(DEFAULT_KIT_DIR, 'scripts', 'publish.sh');
+    try {
+      const { stdout, stderr } = await execFileAsync('bash', [script, message, folder], {
+        encoding: 'utf8',
+        timeout: PUBLISH_TIMEOUT_MS,
+        env: {
+          ...this.env,
+          LC_ALL: 'C',
+          GIT_TERMINAL_PROMPT: '0',
+          KB_BASE: this.baseDir,
+        },
+      });
+      this.logPublishOutput(update.project, stdout, stderr);
+    } catch (error) {
+      const err = error as { stdout?: string; stderr?: string; message?: string };
+      const logged = this.logPublishOutput(update.project, err.stdout ?? '', err.stderr ?? '');
+      if (!logged) {
+        this.log(`map publish refused for ${update.project}: ${errorMessage(error)}`);
+      }
+    }
+  }
+
+  private logPublishOutput(project: string, stdout: string, stderr: string): boolean {
+    const output = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n');
+    if (output === '') return false;
+    this.log(`map publish for ${project}: ${output}`);
+    return true;
   }
 
   private async waitForChecks(
@@ -514,20 +538,8 @@ export class MapWatcher {
     return this.updatingProject !== null;
   }
 
-  private hasDirectCommitRule(): boolean {
-    let text: string;
-    try {
-      text = readFileSync(path.join(this.baseDir, 'AGENTS.md'), 'utf8');
-    } catch {
-      return false;
-    }
-    const heading = TEAM_RULES_HEADING_RE.exec(text);
-    if (!heading) return false;
-    const after = text.slice(heading.index + heading[0].length);
-    const nextHeading = NEXT_H2_RE.exec(after);
-    const section = nextHeading ? after.slice(0, nextHeading.index) : after;
-    const withoutComments = section.replace(HTML_COMMENT_RE, '');
-    return DIRECT_COMMIT_RE.test(withoutComments);
+  private usesDirectMode(): boolean {
+    return !usesReviewBranches(this.baseDir);
   }
 
   private async isOnDirectBranch(): Promise<boolean> {
@@ -559,6 +571,31 @@ export class MapWatcher {
         GIT_TERMINAL_PROMPT: '0',
       },
     });
+  }
+}
+
+/** True when AGENTS.md's Team rules (outside HTML comments) choose review branches. */
+export function usesReviewBranches(baseDir: string): boolean {
+  let text: string;
+  try {
+    text = readFileSync(path.join(baseDir, 'AGENTS.md'), 'utf8');
+  } catch {
+    return false;
+  }
+  const heading = TEAM_RULES_HEADING_RE.exec(text);
+  if (!heading) return false;
+  const after = text.slice(heading.index + heading[0].length);
+  const nextHeading = NEXT_H2_RE.exec(after);
+  const section = nextHeading ? after.slice(0, nextHeading.index) : after;
+  const withoutComments = section.replace(HTML_COMMENT_RE, '');
+  return REVIEW_BRANCHES_RE.test(withoutComments);
+}
+
+function currentUsername(): string {
+  try {
+    return userInfo().username || 'unknown';
+  } catch {
+    return 'unknown';
   }
 }
 
@@ -657,16 +694,17 @@ function formatUpdateInstructions(map: ProjectMap, status: MapStatus, commits: b
     ? `git -C ${clone} show ${target}:<file>, git -C ${clone} grep <text> ${target}`
     : `git -C ${clone} show ${target}:<file>, git -C ${clone} diff ${status.commitRead ?? ''} ${target} -- <folder>, git -C ${clone} grep <text> ${target}`;
   const today = new Date().toISOString().slice(0, 10);
+  const user = currentUsername();
 
   const steps = [
     `Bring projects/${map.id} up to date as .github/skills/kb-update/SKILL.md says, for this project only.`,
     `Read the project ONLY at commit ${target} (${ref}): ${readCommands}. Never the working tree, never another branch. Only such plain git commands, at most piped to head, sort or wc (no awk, no script): the user is not there to allow others.`,
     'Correct or remove what is now wrong. Add a line only for the backbone of the project, as the skill says (What deserves a line): a new zone, a new system or project it depends on, a new flow across zones. A folder reported above as new is only a hint: when its subject belongs to a zone or a row the map already has, add nothing. Code that changed is not a reason to write: changing nothing but the front matter is a good result, and the usual one.',
-    'Never lengthen a line that still leads to the right place, and never list modules, tables, fields, settings or values.',
+    'Never lengthen a line that still leads to the right place, and never list modules, tables, fields, settings or values. Never write a secret or personal data.',
     `Change only files under projects/${map.id}/. Do not edit AGENTS.md or system-map.md and do not run kb-index: if the summary, the aliases or the calls to other projects changed, say in your last line that the index needs /kb-index.`,
-    `Last, in the front matter of overview.md: commit_read: ${shortTarget}, branch_read: ${map.branch}, read_date: ${today}, status: draft. Do it even when nothing else had to change.`,
+    `Last, in the front matter of overview.md: commit_read: ${shortTarget}, branch_read: ${map.branch}, read_date: ${today}, last_edit: ${user} (<your model's real name, or unknown>), status: draft. Do it even when nothing else had to change.`,
     commits
-      ? 'Do not commit: Omniscient commits when you are done.'
+      ? 'Do not commit: Omniscient commits and pushes when you are done.'
       : 'Commit as MAINTAIN.md says.',
     'End with one line telling the user what you changed in the map, or that it still holds.',
   ];

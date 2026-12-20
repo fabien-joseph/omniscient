@@ -101,6 +101,7 @@ describe('autoApproval: commands', () => {
   });
 
   it.each([
+    ['whoami', ['whoami']],
     ['pwd && git -C /x status --short --branch', ['git status']],
     [
       'git -C /x branch --show-current && git -C "/x y" status --short',
@@ -220,6 +221,8 @@ describe('autoApproval: commands', () => {
     ['git -C /x push', ['git push']],
     ['git -C /x status && git -C /x push', ['git status']],
     ['git -C /x status; rm a', ['git status', 'rm']],
+    ['whoami --version', ['whoami']],
+    ['bash scripts/publish.sh "docs: update" projects/orders', ['bash']],
     ['touch a', ['touch']],
     ['ls > f', []],
   ])('asks for %s', (command, commands) => {

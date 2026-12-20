@@ -1507,7 +1507,7 @@ describe('project maps', () => {
       path.join(kbDir, 'projects', 'orders', 'overview.md'),
       '---\naliases: [Orders API]\ncommit_read: 111111111111\nreference_branch: main\n---\n\nSee `src/orders.ts`.\n',
     );
-    writeFileSync(path.join(kbDir, 'AGENTS.md'), '# Base\n\n## Team rules\nUse pull requests.\n');
+    writeFileSync(path.join(kbDir, 'AGENTS.md'), '# Base\n\n## Team rules\nUse review branches.\n');
     const gitEnv: NodeJS.ProcessEnv = {
       ...process.env,
       GIT_AUTHOR_NAME: 'Test',
@@ -1603,10 +1603,7 @@ describe('project maps', () => {
       path.join(kbDir, 'projects', 'orders', 'overview.md'),
       '---\naliases: [Orders API]\ncommit_read: 111111111111\nreference_branch: main\n---\n\nSee `src/orders.ts`.\n',
     );
-    writeFileSync(
-      path.join(kbDir, 'AGENTS.md'),
-      '# Base\n\n## Team rules\nCommit on the default branch directly.\n',
-    );
+    writeFileSync(path.join(kbDir, 'AGENTS.md'), '# Base\n\n## Team rules\n');
     const gitEnv: NodeJS.ProcessEnv = {
       ...process.env,
       GIT_AUTHOR_NAME: 'Test',
@@ -1722,10 +1719,7 @@ describe('project maps', () => {
       path.join(kbDir, 'projects', 'orders', 'overview.md'),
       '---\naliases: [Orders API]\ncommit_read: 111111111111\nreference_branch: main\n---\n\nSee `src/orders.ts`.\n',
     );
-    writeFileSync(
-      path.join(kbDir, 'AGENTS.md'),
-      '# Base\n\n## Team rules\nCommit on the default branch directly.\n',
-    );
+    writeFileSync(path.join(kbDir, 'AGENTS.md'), '# Base\n\n## Team rules\n');
     const gitEnv: NodeJS.ProcessEnv = {
       ...process.env,
       GIT_AUTHOR_NAME: 'Test',

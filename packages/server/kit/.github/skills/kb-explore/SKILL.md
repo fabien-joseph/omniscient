@@ -42,8 +42,9 @@ limited. A project of thousands of files is mapped from its tree and its central
    `git -C <path> rev-parse --short <reference_branch>`: this is `commit_read`. If the clone is on
    another branch or has local changes, tell the user: the sheet must describe the reference branch.
    Read files from that branch (`git -C <path> show <reference_branch>:<file>`) when they differ.
-3. In the base, get ready to commit as MAINTAIN.md says (Writing to the base): on the project's
-   `kb/` branch, or on the default branch when the Team rules say so.
+3. In the base, get ready as MAINTAIN.md says (Writing to the base): pull with
+   `git -C <base> pull -q --rebase --autostash` when direct and the base has an origin; or use the
+   project's `kb/` branch when the Team rules say "Use review branches.".
 
 ## 2a. Map pass (project only)
 
@@ -56,8 +57,9 @@ limited. A project of thousands of files is mapped from its tree and its central
 4. For every service the project calls or is called by, look for its clone under `<root>`
    (MAINTAIN.md, Project locations): if there is one, it is a project of the base, named by its id even if it has
    no sheet yet. Read no further than its README and the entry point the project uses.
-5. Look for secrets committed in the project (configuration files, profiles, scripts): list each
-   one by file and key, never its value, in `projects/<id>/secrets.md`. None: no file.
+5. Look for secrets committed in the project (configuration files, profiles, SQL scripts, test data,
+   logs): list each one by file and key, never its value, in `projects/<id>/secrets.md`. Never copy
+   values met there or in a database. None: no file.
 6. Write `projects/<id>/overview.md` from `templates/overview.md`. Fill "Where to look" with the
    questions a developer new to the project would ask first, 8 to 15, so that
    every zone holding logic is reached. Keep the front matter complete: `summary` and `aliases` feed
@@ -86,7 +88,9 @@ in the code. A term shared with other projects goes in the root `glossary.md` in
 2. Check your own files: every line has an anchor in the code; nothing copied that the code says
    exactly (lists of states, values, counts, parameters); every claim of safety names its mechanism;
    no secret or configuration value; `status: draft`; `author` gives your model's real name, or
-   `unknown`; `repo` and `reference_branch` filled in.
-3. Commit as MAINTAIN.md says (Writing to the base), `docs(<id>): explore <project or flow>`. Tell
-   the user what you wrote (each file in one line), what stays open, and that a review in a new
-   conversation, with another model than yours, is the next step.
+   `unknown`; `last_edit` is `<whoami> (<model>)`; `repo` and `reference_branch` filled in.
+3. Publish as MAINTAIN.md says (Writing to the base):
+   `bash <base>/scripts/publish.sh "docs(<id>): explore <project or flow>" <changed paths>` (or
+   commit on the `kb/` branch when review branches are configured). Tell the user what you wrote
+   (each file in one line), what publish answered, what stays open, and that the sheet is usable at
+   once; they can ask for a review if they want one.

@@ -27,14 +27,17 @@ The original is never committed (`.gitignore`). If the answer is no, add `<folde
 
 1. Write `<folder>/summary.md` from `templates/reference-summary.md`, in English whatever the
    document's language: what it is, the map of its sections with their numbers, key terms,
-   conversion notes. Read the document section by section, not all at once.
+   conversion notes. Set `last_edit` to `<whoami> (<model>)`. Read the document section by section,
+   not all at once.
 2. Add or update its line in the matching `INDEX.md` (`references/INDEX.md`, or
    `projects/<id>/references/INDEX.md`, created from the root one if missing). A new version
    replaces the old one in the same folder; git keeps the history.
 3. If a business term matters across projects, propose adding it to `glossary.md`.
 
-## 4. Commit
+## 4. Publish
 
-As MAINTAIN.md says (Writing to the base: `kb/ref-<doc>-<yyyy-mm-dd>`, or the default branch when
-the Team rules say so), commit (`docs(ref): add <doc> <version>`) and tell the user
-the branch is ready for `/kb-review`, which should compare the summary with the conversion.
+As MAINTAIN.md says (Writing to the base): run
+`bash <base>/scripts/publish.sh "docs(ref): add <doc> <version>" <changed paths>` (or commit on
+`kb/ref-<doc>-<yyyy-mm-dd>` when review branches are configured). Tell the user what publish
+answered and that the reference is usable at once; they can ask for `/kb-review` to compare the
+summary with the conversion.

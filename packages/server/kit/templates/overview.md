@@ -8,7 +8,8 @@ branch_read: main # the branch read for this sheet
 commit_read: <short sha> # last commit read
 read_date: <yyyy-mm-dd>
 author: agent (<model's real name, or unknown>)
-reviewed_by: # filled in when a person merges the review
+last_edit: <computer user> (<model's real name, or unknown>) # who changed the sheet last: whoami, and the model
+reviewed_by: # a person who validated the sheet
 status: draft # draft | reviewed
 ---
 

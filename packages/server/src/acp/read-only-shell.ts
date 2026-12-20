@@ -23,6 +23,7 @@ const READING_ARGUMENTS: Readonly<Record<string, (args: readonly string[]) => bo
   // A second file is written.
   uniq: (args) => args.every((arg) => arg.startsWith('-')),
   rg: (args) => !args.some((arg) => /^--(pre|hostname-bin)/.test(arg)),
+  whoami: (args) => args.length === 0,
   sed: isSedRead,
   awk: isAwkRead,
 };

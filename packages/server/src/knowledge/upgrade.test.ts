@@ -1,5 +1,14 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -148,6 +157,54 @@ describe('upgradeKnowledgeBase', () => {
     expect(() => upgradeKnowledgeBase(dir, { kitDir, env })).toThrow('uncommitted changes');
     const empty = mkdtempSync(path.join(tmpdir(), 'omniscient-upgrade-'));
     expect(() => upgradeKnowledgeBase(empty, { kitDir, env })).toThrow(UpgradeError);
+  });
+
+  it('removes unchanged retired files and their empty parent folders, keeps edited ones', () => {
+    const { dir, kitDir, commit, write } = setup();
+    const fixRel = '.github/skills/kb-fix/SKILL.md';
+    const reviewerRel = '.github/agents/kb-reviewer.agent.md';
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+
+    mkdirSync(path.dirname(path.join(dir, fixRel)), { recursive: true });
+    mkdirSync(path.dirname(path.join(dir, reviewerRel)), { recursive: true });
+    write(fixRel, 'old fix skill');
+    write(reviewerRel, 'edited reviewer');
+
+    const manifest = JSON.parse(readFileSync(path.join(dir, MANIFEST), 'utf8')) as {
+      version: number;
+      files: Record<string, string>;
+    };
+    manifest.version = 7;
+    manifest.files[fixRel] = sha('old fix skill');
+    manifest.files[reviewerRel] = sha('original reviewer');
+    write(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+    commit('pre-v8');
+
+    const lines = upgradeKnowledgeBase(dir, { kitDir, env, version: 8 });
+    expect(existsSync(path.join(dir, fixRel))).toBe(false);
+    expect(existsSync(path.dirname(path.join(dir, fixRel)))).toBe(false);
+    expect(existsSync(path.join(dir, reviewerRel))).toBe(true);
+    expect(lines).toContain(`removed  ${fixRel}`);
+    expect(lines.join('\n')).toContain(`kept     ${reviewerRel}`);
+    expect(lines.join('\n')).toContain('Use review branches.');
+  });
+
+  it('does not print the review branches note when already v8 or already configured', () => {
+    const { dir, kitDir, commit, read, write } = setup();
+    const lines = upgradeKnowledgeBase(dir, { kitDir, env, version: 8 });
+    expect(lines.join('\n')).not.toContain('Use review branches.');
+
+    const manifest = JSON.parse(read(MANIFEST)) as {
+      version: number;
+      files: Record<string, string>;
+    };
+    manifest.version = 7;
+    write(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+    write('AGENTS.md', `${read('AGENTS.md')}\n- Use review branches.\n`);
+    commit('v7 with review branches');
+
+    const lines2 = upgradeKnowledgeBase(dir, { kitDir, env, version: 8 });
+    expect(lines2.join('\n')).not.toContain('Use review branches.');
   });
 });
 

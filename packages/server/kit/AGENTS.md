@@ -39,10 +39,10 @@ detail: `system-map.md`. Open them only if the question needs them.
 A clone is not in the folder given above, or none is given: see Project locations in `MAINTAIN.md`. A
 project is not in the index: answer from its clone, and say that the user can ask you to explore it.
 
-To explore, update, review, fix, index or validate sheets, or add a reference document, read
+To explore, update, review, index or validate sheets, or add a reference document, read
 `MAINTAIN.md` first: it says which procedure to follow.
 
 ## Team rules
 
-<!-- The team's own rules go here. Kit upgrades leave this section alone. For example, while one
-     person writes the base: "Commit on the default branch." -->
+<!-- The team's own rules go here. Kit upgrades leave this section alone. For example, to have
+     changes go through branches instead of committing directly: "Use review branches." -->

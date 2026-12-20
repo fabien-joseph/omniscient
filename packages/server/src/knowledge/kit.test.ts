@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -55,14 +55,7 @@ describe('knowledge kit', () => {
 
   it('gives every skill a name matching its folder and a description', async () => {
     const names = await skillNames();
-    expect(names.sort()).toEqual([
-      'kb-explore',
-      'kb-fix',
-      'kb-index',
-      'kb-ingest',
-      'kb-review',
-      'kb-update',
-    ]);
+    expect(names.sort()).toEqual(['kb-explore', 'kb-index', 'kb-ingest', 'kb-review', 'kb-update']);
     for (const name of names) {
       const keys = frontMatter(await read(`.github/skills/${name}/SKILL.md`));
       expect(keys.get('name')).toBe(name);
@@ -88,13 +81,7 @@ describe('knowledge kit', () => {
     }
   });
 
-  it('describes the reviewer agent and points it at the review skill', async () => {
-    const agent = await read('.github/agents/kb-reviewer.agent.md');
-    expect(frontMatter(agent).get('description')).toBeTruthy();
-    expect(agent).toContain('.github/skills/kb-review/SKILL.md');
-  });
-
-  it('puts the freshness keys in the front matter of every sheet template', async () => {
+  it('puts the freshness and last_edit keys in the front matter of every sheet template', async () => {
     for (const template of ['overview.md', 'flow.md']) {
       const keys = frontMatter(await read(`templates/${template}`));
       for (const key of [
@@ -103,6 +90,8 @@ describe('knowledge kit', () => {
         'branch_read',
         'commit_read',
         'read_date',
+        'author',
+        'last_edit',
         'status',
       ]) {
         expect(keys.has(key), `${template}: ${key}`).toBe(true);
@@ -111,7 +100,9 @@ describe('knowledge kit', () => {
     for (const key of ['aliases', 'repo', 'reference_branch']) {
       expect(frontMatter(await read('templates/overview.md')).has(key), key).toBe(true);
     }
-    expect(frontMatter(await read('templates/reference-summary.md')).has('shared')).toBe(true);
+    const refKeys = frontMatter(await read('templates/reference-summary.md'));
+    expect(refKeys.has('shared')).toBe(true);
+    expect(refKeys.has('last_edit')).toBe(true);
   });
 
   it('has the sections of a project map, Dependencies included for the system map', async () => {
@@ -206,5 +197,259 @@ describe('convert-reference.sh', () => {
     await expect(run('bash', [script, folder])).rejects.toMatchObject({
       stderr: expect.stringContaining('Unsupported file type: .svg') as unknown,
     });
+  });
+});
+
+describe('publish.sh', () => {
+  const publishScript = path.join(kitDir, 'scripts/publish.sh');
+  const roots: string[] = [];
+
+  afterEach(async () => {
+    while (roots.length > 0) {
+      const dir = roots.pop();
+      if (dir !== undefined) await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  function gitEnv(home: string): NodeJS.ProcessEnv {
+    return {
+      ...process.env,
+      HOME: home,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+      GIT_TERMINAL_PROMPT: '0',
+      LC_ALL: 'C',
+    };
+  }
+
+  function git(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): string {
+    return execFileSync('git', args, {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  }
+
+  async function setupOriginAndClones() {
+    const root = await mkdtemp(path.join(tmpdir(), 'kb-publish-'));
+    roots.push(root);
+    const env = gitEnv(root);
+    const origin = path.join(root, 'origin.git');
+    const c1 = path.join(root, 'clone1');
+    const c2 = path.join(root, 'clone2');
+    await mkdir(origin, { recursive: true });
+    git(origin, env, 'init', '--bare', '-b', 'main');
+    git(root, env, 'clone', '-q', origin, c1);
+    git(c1, env, 'checkout', '-q', '-b', 'main');
+    await writeFile(path.join(c1, 'AGENTS.md'), '# Base\n');
+    await mkdir(path.join(c1, 'projects/orders'), { recursive: true });
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), 'line 1\nline 2\n');
+    git(c1, env, 'add', '-A');
+    git(c1, env, 'commit', '-q', '-m', 'init');
+    git(c1, env, 'push', '-q', '-u', 'origin', 'main');
+    git(root, env, 'clone', '-q', origin, c2);
+    return { root, origin, c1, c2, env };
+  }
+
+  async function runPublish(
+    baseDir: string,
+    env: NodeJS.ProcessEnv,
+    message: string,
+    paths: string[],
+  ) {
+    return run('bash', [publishScript, message, ...paths], {
+      env: { ...env, KB_BASE: baseDir },
+    });
+  }
+
+  it('commits only the given paths and pushes to origin', async () => {
+    const { origin, c1, env } = await setupOriginAndClones();
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), 'updated\n');
+    await writeFile(path.join(c1, 'other.md'), 'unrelated\n');
+    await writeFile(path.join(c1, 'staged.md'), 'already staged\n');
+    git(c1, env, 'add', 'staged.md');
+
+    const { stdout } = await runPublish(c1, env, 'docs(orders): update', ['projects/orders']);
+    expect(stdout).toContain('Committed and pushed to main.');
+    expect(git(origin, env, 'log', '-1', '--pretty=%s')).toBe('docs(orders): update');
+    expect(git(origin, env, 'show', '--name-only', '--pretty=')).toBe(
+      'projects/orders/overview.md',
+    );
+    const status = git(c1, env, 'status', '--porcelain');
+    expect(status).toContain('A  staged.md');
+    expect(status).toContain('?? other.md');
+  });
+
+  it('rebases when behind origin and pushes', async () => {
+    const { origin, c1, c2, env } = await setupOriginAndClones();
+    await writeFile(path.join(c2, 'AGENTS.md'), '# Base from clone2\n');
+    git(c2, env, 'add', 'AGENTS.md');
+    git(c2, env, 'commit', '-q', '-m', 'clone2 edit');
+    git(c2, env, 'push', '-q', 'origin', 'main');
+
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), 'clone1 edit\n');
+    const { stdout } = await runPublish(c1, env, 'docs(orders): clone1', ['projects/orders']);
+    expect(stdout).toContain('Committed and pushed to main.');
+    expect(git(origin, env, 'show', 'main:AGENTS.md')).toBe('# Base from clone2');
+    expect(git(origin, env, 'show', 'main:projects/orders/overview.md')).toBe('clone1 edit');
+  });
+
+  it('commits locally and exits 0 when there is no remote origin', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'kb-publish-no-origin-'));
+    roots.push(root);
+    const env = gitEnv(root);
+    git(root, env, 'init', '-q', '-b', 'main');
+    await writeFile(path.join(root, 'a.md'), 'hello\n');
+    const { stdout } = await runPublish(root, env, 'docs: local', ['a.md']);
+    expect(stdout).toContain("Committed. Not pushed: the base has no remote 'origin'.");
+    expect(git(root, env, 'log', '-1', '--pretty=%s')).toBe('docs: local');
+  });
+
+  it('commits locally and refuses to push from another branch', async () => {
+    const { c1, env } = await setupOriginAndClones();
+    git(c1, env, 'checkout', '-q', '-b', 'kb/orders-2026-12-20');
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), 'branch edit\n');
+    await expect(
+      runPublish(c1, env, 'docs(orders): branch', ['projects/orders']),
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining(
+        "Committed, not pushed: the base is on 'kb/orders-2026-12-20', not on 'main'.",
+      ) as unknown,
+    });
+    expect(git(c1, env, 'log', '-1', '--pretty=%s')).toBe('docs(orders): branch');
+  });
+
+  it('aborts rebase on conflict leaving the tree clean', async () => {
+    const { c1, c2, env } = await setupOriginAndClones();
+    await writeFile(path.join(c2, 'projects/orders/overview.md'), 'remote line\n');
+    git(c2, env, 'add', 'projects/orders/overview.md');
+    git(c2, env, 'commit', '-q', '-m', 'remote edit');
+    git(c2, env, 'push', '-q', 'origin', 'main');
+
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), 'local line\n');
+    await expect(
+      runPublish(c1, env, 'docs(orders): conflict', ['projects/orders']),
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('the same lines changed on origin') as unknown,
+    });
+    expect(git(c1, env, 'status', '--porcelain')).toBe('');
+    await expect(readFile(path.join(c1, '.git/rebase-merge/head-name'), 'utf8')).rejects.toThrow();
+  });
+
+  // Token shapes are cut in two: GitHub refuses a push that holds what looks like a real one.
+  it.each([
+    ['private key', '-----BEGIN RSA PRIVATE KEY-----'],
+    ['ghp token', 'ghp' + '_1234567890abcdefghij'],
+    ['github_pat token', 'github' + '_pat_1234567890abcd'],
+    ['glpat token', 'glpat' + '-abcdefghij12345'],
+    ['slack token', 'xoxb' + '-1234567890-abcdef'],
+    ['aws key', 'AKIA' + 'IOSFODNN7EXAMPLE'],
+    ['sk token', 'sk' + '-1234567890abcdefghij'],
+    ['jwt', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig'],
+    ['bearer', 'Authorization: Bearer 1234567890abcdefghij'],
+    ['url creds', 'https://admin:supersecret@internal.host/repo.git'],
+    ['kv password', 'password: mypassword1'],
+    ['environment variable', 'DB_PASSWORD=Abcd12345'],
+    ['JSON', '"password": "Abcd12345"'],
+    ['camel case key', 'the clientSecret: abcdefg1 is used'],
+    ['inline code', '`spring.datasource.password=1abcdefgh`'],
+    ['added line that looks like a header', '++ b/alice@company.com'],
+    ['kv api_key', 'api_key="abcd1234efgh"'],
+    ['email', 'alice@company.com'],
+    ['iban', 'FR76 3000 6000 0112 3456 7890 189'],
+    ['card', '4111-1111-1111-1111'],
+  ])('refuses %s without printing the matched value', async (_label, secret) => {
+    const { c1, env } = await setupOriginAndClones();
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), `line\n${secret}\n`);
+    let err: { code?: number; stderr?: string } | undefined;
+    try {
+      await runPublish(c1, env, 'docs(orders): bad', ['projects/orders']);
+    } catch (error) {
+      err = error as { code?: number; stderr?: string };
+    }
+    expect(err?.code).toBe(1);
+    expect(err?.stderr).toContain('Nothing committed: possible secret or personal data');
+    expect(err?.stderr).toContain('projects/orders/overview.md:2');
+    expect(err?.stderr).not.toContain(secret);
+    expect(git(c1, env, 'diff', '--cached', '--name-only')).toBe('');
+  });
+
+  it('accepts legitimate lines and ignores references/', async () => {
+    const { c1, env } = await setupOriginAndClones();
+    const okLines = [
+      'commit_read: 0123456789abcdef',
+      'commit_read: 1234567890123456789012345678901234567890',
+      'migration: 20261219123456',
+      'longer: 12345678901234567',
+      'repo: git@host:team/x.git',
+      'repo: https://host/x.git',
+      'repo: https://user:<password>@host/x.git',
+      'secrets: `jwt.secret` in application.yml',
+      'token: JwtTokenFilter',
+      'Authorization: Bearer JwtAuthenticationFilterChain',
+      'password: ${DB_PASSWORD_V2}',
+      'password=<password_of_2026>',
+      '| token expiry | `auth/` | `TokenService2` |',
+      'id: 0f8fad5b-d9cb-469f-a165-70867728950e',
+      'contact: dev@example.com',
+    ];
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), okLines.join('\n') + '\n');
+    await mkdir(path.join(c1, 'references/spec'), { recursive: true });
+    await writeFile(path.join(c1, 'references/spec/spec.md'), 'alice@company.com\n');
+    const { stdout } = await runPublish(c1, env, 'docs(orders): ok', [
+      'projects/orders',
+      'references/spec',
+    ]);
+    expect(stdout).toContain('Committed and pushed to main.');
+  });
+
+  it('finds secrets whatever the file name and the diff settings of the user', async () => {
+    const { c1, env } = await setupOriginAndClones();
+    git(c1, env, 'config', 'diff.noprefix', 'true');
+    git(c1, env, 'config', 'diff.mnemonicPrefix', 'true');
+    await writeFile(path.join(c1, 'projects/orders/r\u00e9sum\u00e9 1.md'), 'alice@company.com\n');
+    await expect(runPublish(c1, env, 'docs: bad', ['projects/orders'])).rejects.toMatchObject({
+      stderr: expect.stringContaining('projects/orders/r\u00e9sum\u00e9 1.md:1') as unknown,
+    });
+  });
+
+  it.each(['grep', 'awk', 'sed'])(
+    'commits nothing when the check itself fails (%s)',
+    async (tool) => {
+      const { root, c1, env } = await setupOriginAndClones();
+      await mkdir(path.join(root, 'bin'));
+      await writeFile(path.join(root, 'bin', tool), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+      await writeFile(path.join(c1, 'projects/orders/overview.md'), 'fine\n');
+      const broken = { ...env, PATH: `${path.join(root, 'bin')}:${process.env.PATH ?? ''}` };
+      await expect(
+        runPublish(c1, broken, 'docs: unchecked', ['projects/orders']),
+      ).rejects.toMatchObject({ code: 1 });
+      expect(git(c1, env, 'log', '-1', '--pretty=%s')).toBe('init');
+    },
+  );
+
+  it('refuses a secret in an earlier unpushed commit', async () => {
+    const { c1, env } = await setupOriginAndClones();
+    await writeFile(path.join(c1, 'projects/orders/overview.md'), 'alice@company.com\n');
+    git(c1, env, 'add', 'projects/orders/overview.md');
+    git(c1, env, 'commit', '-q', '-m', 'hand commit');
+
+    await writeFile(path.join(c1, 'AGENTS.md'), '# Updated base\n');
+    let err: { code?: number; stderr?: string } | undefined;
+    try {
+      await runPublish(c1, env, 'docs: agents', ['AGENTS.md']);
+    } catch (error) {
+      err = error as { code?: number; stderr?: string };
+    }
+    expect(err?.code).toBe(1);
+    expect(err?.stderr).toContain('possible secret or personal data in the commits to push');
+    expect(err?.stderr).toContain('projects/orders/overview.md:1');
+    expect(err?.stderr).not.toContain('alice@company.com');
   });
 });

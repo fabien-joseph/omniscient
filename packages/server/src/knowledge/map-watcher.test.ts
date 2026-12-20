@@ -16,10 +16,9 @@ const GIT_ENV: NodeJS.ProcessEnv = {
   LC_ALL: 'C',
 };
 
-const DIRECT_AGENTS = `# Base
+const DEFAULT_AGENTS = `# Base
 
 ## Team rules
-Commit on the default branch directly.
 `;
 
 const tempDirs: string[] = [];
@@ -69,7 +68,7 @@ function commitAll(dir: string, message: string): string {
   return git(dir, 'rev-parse', 'HEAD');
 }
 
-function setupBase(agents = DIRECT_AGENTS) {
+function setupBase(agents = DEFAULT_AGENTS) {
   const home = makeTempDir('omniscient-watcher-');
   const base = path.join(home, 'kb');
   const dev = path.join(home, 'dev');
@@ -162,7 +161,9 @@ describe('MapWatcher', () => {
     expect(note.text).toContain(
       'Change only files under projects/orders/. Do not edit AGENTS.md or system-map.md and do not run kb-index: if the summary, the aliases or the calls to other projects changed, say in your last line that the index needs /kb-index.',
     );
-    expect(note.text).toContain('Do not commit: Omniscient commits when you are done.');
+    expect(note.text).toContain('Never write a secret or personal data.');
+    expect(note.text).toContain('last_edit:');
+    expect(note.text).toContain('Do not commit: Omniscient commits and pushes when you are done.');
     expect(watcher.items[0]?.updating).toBe(true);
 
     await watcher.settle(note.update);
@@ -191,10 +192,8 @@ describe('MapWatcher', () => {
     expect(onFeature?.text).toContain(`show ${targetSha.slice(0, 12)}:<file>`);
   });
 
-  it('refuses automatic update without direct rule (including commented rule)', async () => {
-    const { home, base, dev } = setupBase(
-      '# Base\n\n## Team rules\n<!-- commit on the default branch -->\nUse a PR.\n',
-    );
+  it('refuses automatic update when Team rules choose review branches', async () => {
+    const { home, base, dev } = setupBase('# Base\n\n## Team rules\n- Use review branches.\n');
     addProjectAndMap(base, dev, 'orders', { stale: true });
     const watcher = new MapWatcher({
       baseDir: base,
@@ -218,6 +217,30 @@ describe('MapWatcher', () => {
     // An update is not a reason to write: most leave the map as it is.
     expect(clickNote.text).toContain('changing nothing but the front matter is a good result');
     await watcher.settle(clickNote.update);
+  });
+
+  it('keeps direct mode when review branches rule is commented out or AGENTS.md has no Team rules', async () => {
+    const commented = setupBase('# Base\n\n## Team rules\n<!-- Use review branches. -->\n');
+    addProjectAndMap(commented.base, commented.dev, 'orders', { stale: true });
+    const watcher1 = new MapWatcher({
+      baseDir: commented.base,
+      home: commented.home,
+      env: GIT_ENV,
+      log: () => undefined,
+      onChange: () => undefined,
+    });
+    expect((await watcher1.prepare('orders', new Set()))?.autoUpdate).toBe('orders');
+
+    const minimal = setupBase('# Base\n');
+    addProjectAndMap(minimal.base, minimal.dev, 'orders', { stale: true });
+    const watcher2 = new MapWatcher({
+      baseDir: minimal.base,
+      home: minimal.home,
+      env: GIT_ENV,
+      log: () => undefined,
+      onChange: () => undefined,
+    });
+    expect((await watcher2.prepare('orders', new Set()))?.autoUpdate).toBe('orders');
   });
 
   it('refuses automatic update and marks blocked when sheets have uncommitted changes', async () => {
@@ -454,21 +477,30 @@ describe('MapWatcher', () => {
     expect(fetchFlags).toEqual([true, false, true]);
   });
 
-  it('settle commits only projects/<id> and leaves shared and staged files alone', async () => {
+  it('settle commits only projects/<id>, pushes to origin, and leaves shared and staged files alone', async () => {
     const { home, base, dev } = setupBase();
+    const origin = path.join(home, 'origin.git');
+    mkdirSync(origin, { recursive: true });
+    git(origin, 'init', '--bare', '-b', 'main');
+    git(base, 'remote', 'add', 'origin', origin);
+    git(base, 'push', '-q', '-u', 'origin', 'main');
     const { targetSha } = addProjectAndMap(base, dev, 'orders', { stale: true });
+    git(base, 'push', '-q', 'origin', 'main');
     // User already has a staged change in unrelated file and dirty AGENTS.md.
     writeFiles(base, {
       'notes.txt': 'user note\n',
-      'AGENTS.md': `${DIRECT_AGENTS}\n# user edit\n`,
+      'AGENTS.md': `${DEFAULT_AGENTS}\n# user edit\n`,
     });
     git(base, 'add', 'notes.txt');
 
+    const logs: string[] = [];
     const watcher = new MapWatcher({
       baseDir: base,
       home,
       env: GIT_ENV,
-      log: () => undefined,
+      log: (line) => {
+        logs.push(line);
+      },
       onChange: () => undefined,
     });
 
@@ -485,6 +517,10 @@ describe('MapWatcher', () => {
 
     const headMsg = git(base, 'log', '-1', '--pretty=%s');
     expect(headMsg).toBe(`docs(orders): update the map to ${shortTarget}`);
+    expect(git(origin, 'log', '-1', '--pretty=%s')).toBe(
+      `docs(orders): update the map to ${shortTarget}`,
+    );
+    expect(logs.some((line) => line.includes('Committed and pushed to main.'))).toBe(true);
     const committed = git(base, 'show', '--name-only', '--pretty=')
       .split('\n')
       .filter(Boolean)
@@ -551,7 +587,7 @@ describe('MapWatcher', () => {
     await watcher.settle(note.update);
 
     expect(watcher.items[0]?.updating).toBe(false);
-    expect(logs.some((line) => line.includes('map settle failed'))).toBe(true);
+    expect(logs.some((line) => line.includes('map publish'))).toBe(true);
   });
 
   it('lists recent commits on a current map (singular and latest 10)', async () => {

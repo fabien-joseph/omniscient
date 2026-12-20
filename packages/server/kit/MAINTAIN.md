@@ -14,7 +14,6 @@ to the same procedures. Recognize the intent and follow the matching procedure:
 | says a project changed, or asks to bring the base up to date       | `.github/skills/kb-update/SKILL.md`  |
 | put a document in a `references/<doc>/original/` folder            | `.github/skills/kb-ingest/SKILL.md`  |
 | asks to review the base, a project's sheets or a `kb/` branch      | `.github/skills/kb-review/SKILL.md`  |
-| asks to fix the sheets according to a review report                | `.github/skills/kb-fix/SKILL.md`     |
 | says sheets are validated, approved or good to go                  | Validating, below                    |
 
 If the intent is unclear, ask one short question.
@@ -23,10 +22,9 @@ If the intent is unclear, ask one short question.
 
 Only a person validates sheets, and only when they say so in this conversation ("validate the sheets
 of shipping"). Then, in each sheet they named (or every sheet of the project they named): set
-`status: reviewed` and `reviewed_by: <their name>`, the base's `git config user.name` unless they
-give another. If the latest report in `reviews/` for those sheets has a Wrong or Sensitive finding
-without a Resolution, say so and validate only if they confirm. Commit (`docs(<id>): validate
-sheets`). Never set `status: reviewed` on your own.
+`status: reviewed`, `reviewed_by: <their name>` (the base's `git config user.name` unless they give
+another), and `last_edit`. Publish (`docs(<id>): validate sheets`). Never set `status: reviewed` on
+your own.
 
 ## Project locations
 
@@ -72,21 +70,25 @@ on a documented project:
 
 ## Writing to the base
 
-- You write on your own, as part of the procedures above. Where you commit depends on the Team rules
+- You write on your own, as part of the procedures above. How you commit depends on the Team rules
   of `AGENTS.md`:
-  - **Review branches** (the default): never on the default branch. Use the project's open branch
-    `kb/<id>-<yyyy-mm-dd>` if there is one, else create it from the default branch (a reference
-    document: `kb/ref-<doc>-<yyyy-mm-dd>`). Before switching branch, `git status --short` must be
-    empty; otherwise ask the user. When done, switch back to the branch you started on. Pushing,
-    merge requests and merging are the user's.
-  - **Direct**, when the Team rules say "commit on the default branch": commit there, no `kb/`
-    branch, no merge request.
-- Commit each change (`docs(<id>): <what>`), with `status: draft` in the sheets you wrote or changed
-  (see Validating).
+  - **Direct** (the default): before writing, get the others' work with
+    `git -C <base> pull -q --rebase --autostash` when the base has an origin (failure: say so in one
+    line, go on). Write the files, then publish only the paths you changed:
+    `bash <base>/scripts/publish.sh "docs(<id>): <what>" projects/<id> AGENTS.md system-map.md`.
+    The script checks for secrets, commits only those paths, and pushes to the default branch. Never
+    run `git add -A`, `git commit` or `git push` by hand. Tell the user what it answered; if it
+    refuses, fix the cause (replace a secret with a placeholder), never work around it.
+  - **Review branches**, only when the Team rules say "Use review branches.": never on the default
+    branch. Use the project's open branch `kb/<id>-<yyyy-mm-dd>` if there is one, else create it
+    from the default branch (a reference document: `kb/ref-<doc>-<yyyy-mm-dd>`). Before switching
+    branch, `git status --short` must be empty; otherwise ask the user. Commit with plain `git`
+    (`docs(<id>): <what>`). When done, switch back to the branch you started on. Pushing, merge
+    requests and merging are the user's.
+- Use `status: draft` in sheets you write or change (see Validating).
 - When a sheet's `summary`, `aliases`, dependencies or flows change, rebuild the generated parts
   (`.github/skills/kb-index/SKILL.md`).
 - Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review [branch|project]`,
-  `/kb-fix <report>`,
   `/kb-ingest <reference folder>`, `/kb-index`.
 
 ## Conventions for everything you write here
@@ -105,10 +107,16 @@ on a documented project:
   what the code does, find the code that does it. A claim of safety (idempotent, thread-safe, safe
   across instances, transactional) names its mechanism: a lock, a version column, a unique
   constraint, a transaction boundary. Without one, it goes to "Pitfalls" or "Open questions".
-- **No secrets.** No password, token, key, sensitive internal URL, customer data or production
-  configuration value. Variable names are fine, their values are not. A secret committed in a
-  project's code is listed in `projects/<id>/secrets.md`: the file and the key, never the value.
-- **Your model.** `author` and `reviewer` give the model's real name ("claude-opus-4.5") when you
+- **No secrets.** For anything met in the code, configuration, SQL scripts, test data, logs or a
+  database: never write a password, token, key, credentials in a URL, sensitive internal URL, real
+  customer data or production configuration value in a sheet, a commit message or an answer, not
+  even shortened or masked. Variable and key names are
+  fine; their values are not. A secret committed in a project's code is listed in
+  `projects/<id>/secrets.md`: the file and the key, never the value.
+- **Last edit.** Each time you write or change a sheet, set `last_edit: <computer user> (<model>)`
+  in its front matter: the user is the output of `whoami`, the model as for `author`. `author`
+  stays the first writer.
+- **Your model.** `author` and `last_edit` give the model's real name ("claude-opus-4.5") when you
   know it, never "auto"; otherwise write `unknown`. Do not ask the user.
 - **Small files.** A sheet stays under ~400 lines; beyond that, split it by flow or module.
 - **English** for every committed file: content, file and folder names, YAML keys, commit messages,

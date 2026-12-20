@@ -49,14 +49,17 @@ of what the code says exactly.
 
 ## 3. Write
 
-1. In the base, get ready to commit as MAINTAIN.md says (Writing to the base).
-2. Apply the changes. In every sheet you change, set `commit_read` to the commit you
-   checked, `read_date` to today and `status: draft`.
+1. In the base, get ready as MAINTAIN.md says (Writing to the base): pull when direct and the base
+   has an origin, or use the project's `kb/` branch when review branches are configured.
+2. Apply the changes. In every sheet you change, set `commit_read` to the commit you checked,
+   `read_date` to today, `last_edit` to `<whoami> (<model>)`, and `status: draft`.
 3. An `overview.md` written before kit v5 is longer than its template (zones, stack, configuration…):
    bring it back to `templates/overview.md`. Keep what leads to the right code as "Where to look"
    rows, rules and traps as "Pitfalls", and move committed secrets to `projects/<id>/secrets.md`.
 4. Run `/kb-index` if a summary, alias, dependency or flow changed, or if the index in `AGENTS.md` does
    not give the clones' folder (written before kit v5).
-5. Commit (`docs(<id>): update <what>`) and tell the user, in a short list, what changed in the
-   base and why (a code change, or knowledge from this conversation), and that the branch is ready
-   for a review in a new conversation.
+5. Publish as MAINTAIN.md says (Writing to the base):
+   `bash <base>/scripts/publish.sh "docs(<id>): update <what>" <changed paths>` (or commit on the
+   `kb/` branch when review branches are configured). Tell the user, in a short list, what changed
+   in the base and why (a code change, or knowledge from this conversation), what publish answered,
+   and that the sheets are usable at once; they can ask for a review if they want one.

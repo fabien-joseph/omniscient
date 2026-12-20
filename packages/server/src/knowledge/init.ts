@@ -64,7 +64,7 @@ export function initKnowledgeBase(dir: string, options: InitOptions): string[] {
     root !== undefined && existsSync(root)
       ? `- Projects are read from ${root} (root in locations.yaml).`
       : `- ${root ?? 'The projects root'} does not exist: set root in locations.yaml (for the team) or in a new locations.local.yaml (for you).`,
-    '- Alone for now? Add "- Commit on the default branch." under "## Team rules" in AGENTS.md.',
+    '- To use review branches instead of committing directly, add "- Use review branches." under "## Team rules" in AGENTS.md.',
     '- To share it: git remote add origin <your team repository> && git push -u origin main',
     '- Start Omniscient with `omniscient`, then say "Explore the project <name>".',
   );
