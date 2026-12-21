@@ -1,6 +1,7 @@
 import type { AccountQuota, AccountUsage as Usage } from '@omniscient/shared';
 import { useCallback, useId, useRef, useState } from 'react';
 import { formatRelativeTime, usageLevel } from '../format.ts';
+import { localHolidays, workingPace, type Pace } from '../pace.ts';
 import { Popover } from './Popover.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
@@ -30,6 +31,12 @@ function formatReset(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+function paceLabel({ percent, day, total, workingToday }: Pace): string {
+  const days = `${String(day)} of ${String(total)}`;
+  const now = workingToday ? `working day ${days}` : `day off, ${days} working days passed`;
+  return `Now: ${now} · ${String(Math.round(percent))}% expected`;
+}
+
 function ringLabel(quota: AccountQuota): string {
   return `${quotaLabel(quota.id)}: ${formatNumber(usedPercent(quota))}% used`;
 }
@@ -55,6 +62,8 @@ export function AccountUsage({ usage }: { usage: Usage }) {
     (most, q) => (most === undefined || usedPercent(q) > usedPercent(most) ? q : most),
     undefined,
   );
+  // Copilot dates only some quotas, but resets them together.
+  const resetDate = limited.find((q) => q.resetDate)?.resetDate;
   const percent = shown ? usedPercent(shown) : 0;
   const titleId = `${uid}-title`;
 
@@ -107,7 +116,11 @@ export function AccountUsage({ usage }: { usage: Usage }) {
           </h3>
           <ul className="account-quotas">
             {limited.map((quota) => (
-              <QuotaDetail key={quota.id} quota={quota} />
+              <QuotaDetail
+                key={quota.id}
+                quota={quota}
+                pace={paceOf(quota.resetDate ?? resetDate, now)}
+              />
             ))}
           </ul>
           <p className="account-foot">Updated {formatRelativeTime(usage.updatedAt, now)}</p>
@@ -117,7 +130,12 @@ export function AccountUsage({ usage }: { usage: Usage }) {
   );
 }
 
-function QuotaDetail({ quota }: { quota: AccountQuota }) {
+function paceOf(resetDate: string | undefined, now: number): Pace | null {
+  return resetDate ? workingPace(resetDate, now, localHolidays()) : null;
+}
+
+/** `pace`: where the usage should be by now, marked on the bar. */
+function QuotaDetail({ quota, pace }: { quota: AccountQuota; pace: Pace | null }) {
   const percent = usedPercent(quota);
   const left = Math.max(0, quota.entitlement - quota.used);
   return (
@@ -128,7 +146,15 @@ function QuotaDetail({ quota }: { quota: AccountQuota }) {
       </div>
       <div className="account-bar" aria-hidden="true">
         <div className="account-bar-fill" style={{ width: `${String(percent)}%` }} />
+        {pace ? (
+          <div
+            className="account-bar-now"
+            data-testid="account-pace"
+            style={{ left: `${String(pace.percent)}%` }}
+          />
+        ) : null}
       </div>
+      {pace ? <div className="account-quota-meta">{paceLabel(pace)}</div> : null}
       <div className="account-quota-meta">
         {formatNumber(quota.used)} of {formatNumber(quota.entitlement)} used ·{' '}
         {formatNumber(quota.remainingPercent)}% left

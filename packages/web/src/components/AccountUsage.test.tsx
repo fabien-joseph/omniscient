@@ -1,7 +1,7 @@
 import type { AccountQuota, AccountUsage as Usage } from '@omniscient/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatReducer, initialChatState } from '../chat/state.ts';
 import { AccountUsage } from './AccountUsage.tsx';
 
@@ -87,6 +87,37 @@ describe('AccountUsage', () => {
     expect(chatRow).toHaveTextContent('Chat250 left');
     expect(premiumRow).toHaveTextContent('Premium requests0 left');
     expect(premiumRow).toHaveTextContent('20 over the quota');
+  });
+
+  describe('pace', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('marks where the usage should be, also on a quota without its own reset date', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 20, 12) });
+      const { resetDate, ...undated } = premium;
+      expect(resetDate).toBeDefined();
+      render(
+        <AccountUsage usage={{ ...usage, quotas: [premium, { ...undated, id: 'completions' }] }} />,
+      );
+      await userEvent.click(screen.getByTestId('account-ring'));
+      expect(screen.getAllByTestId('account-pace')).toHaveLength(2);
+      // A Sunday; the total depends on the holidays of the time zone.
+      for (const quota of screen.getAllByTestId('account-quota')) {
+        expect(quota).toHaveTextContent(
+          /Now: day off, 14 of 2[23] working days passed · 6[14]% exp/,
+        );
+      }
+    });
+
+    it('marks nothing without a reset date', async () => {
+      const { resetDate, ...undated } = premium;
+      expect(resetDate).toBeDefined();
+      render(<AccountUsage usage={{ ...usage, quotas: [undated] }} />);
+      await userEvent.click(screen.getByTestId('account-ring'));
+      expect(screen.queryByTestId('account-pace')).not.toBeInTheDocument();
+    });
   });
 
   it('shows no ring when every quota is unlimited', () => {

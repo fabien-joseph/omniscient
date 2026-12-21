@@ -2861,10 +2861,22 @@ body[data-resizing] .alerts-panel {
   color: var(--danger);
 }
 .account-bar {
+  position: relative;
   height: 4px;
+  margin: 8px 0;
   border-radius: 999px;
   background: var(--subtle);
-  overflow: hidden;
+}
+/* Where the usage should be by now. */
+.account-bar-now {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--fg);
+  box-shadow: 0 0 0 1px var(--elevated);
+  transform: translateX(-50%);
 }
 .account-bar-fill {
   height: 100%;
