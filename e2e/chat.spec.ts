@@ -53,14 +53,15 @@ test('streams a Markdown answer', async ({ page }) => {
 
 test('shows the context usage after a turn', async ({ page }) => {
   await openChat(page);
-  await expect(page.getByTestId('usage')).toHaveCount(0);
+  await expect(page.getByTestId('usage')).toBeVisible();
+  await expect(page.getByTestId('usage')).toHaveAttribute('aria-valuenow', '0');
   await send(page, 'hello');
   await expect(page.getByTestId('status')).toHaveText('Ready');
   const usage = page.getByTestId('usage');
   await expect(usage).toBeVisible();
-  await expect(usage).toHaveAttribute('aria-valuenow', /\d+/);
+  await expect(usage).toHaveAttribute('aria-valuenow', /[1-9]/);
   await usage.hover();
-  await expect(page.getByRole('tooltip')).toContainText(/of 128,000 tokens/);
+  await expect(page.getByRole('tooltip')).toContainText(/of 128k tokens/);
 });
 
 test('approves a file edit', async ({ page }) => {

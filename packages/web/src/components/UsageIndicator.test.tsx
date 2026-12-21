@@ -4,9 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { UsageIndicator } from './UsageIndicator.tsx';
 
 describe('UsageIndicator', () => {
-  it('renders nothing without usage', () => {
-    const { container } = render(<UsageIndicator usage={null} />);
-    expect(container).toBeEmptyDOMElement();
+  it('shows an empty bar without usage', async () => {
+    render(<UsageIndicator usage={null} />);
+    const el = screen.getByTestId('usage');
+    expect(el).toHaveAttribute('aria-valuenow', '0');
+    expect(el.querySelector('.usage-bar')).toBeEmptyDOMElement();
+    await userEvent.hover(el);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Context: no usage reported yet');
   });
 
   it('shows a bar, with percent, tokens and cost in its tooltip', async () => {
@@ -25,7 +29,7 @@ describe('UsageIndicator', () => {
     expect(el.querySelector('.usage-bar-fill')).toHaveStyle({ width: '12%' });
     await userEvent.hover(el);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Context: 15,360 of 128,000 tokens used (12%) · cost $0.02',
+      'Context: 15k of 128k tokens used (12%) · cost $0.02',
     );
     expect(el).toHaveClass('usage-ok');
   });

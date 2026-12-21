@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatCost, usageLevel, usagePercent } from './format.ts';
+import { formatBytes, formatCost, formatTokens, usageLevel, usagePercent } from './format.ts';
 
 describe('format', () => {
   it('computes a clamped percentage', () => {
     expect(usagePercent({ usedTokens: 15_360, contextSize: 128_000 })).toBe(12);
     expect(usagePercent({ usedTokens: 200, contextSize: 100 })).toBe(100);
     expect(usagePercent({ usedTokens: 5, contextSize: 0 })).toBe(0);
+  });
+
+  it('shortens token counts', () => {
+    expect([0, 812, 4_300, 100_000, 999_999, 1_500_000].map(formatTokens)).toEqual([
+      ...['0', '812', '4.3k', '100k', '1M', '1.5M'],
+    ]);
   });
 
   it('formats cost', () => {

@@ -4,13 +4,12 @@ import { Tooltip } from './Tooltip.tsx';
 
 /**
  * Context-window usage of the conversation: a small bar that fills, the
- * numbers in its tooltip. Hidden without data. (The account's usage is the
+ * numbers in its tooltip. Empty until the agent reports it. (The account's usage is the
  * ring at the bottom left.)
  */
 export function UsageIndicator({ usage }: { usage: Usage | null }) {
-  if (usage === null) return null;
-  const percent = usagePercent(usage);
-  const title = `Context: ${usageTitle(usage)}`;
+  const percent = usage ? usagePercent(usage) : 0;
+  const title = usage ? `Context: ${usageTitle(usage)}` : 'Context: no usage reported yet';
   return (
     <Tooltip content={title}>
       <span
@@ -25,7 +24,9 @@ export function UsageIndicator({ usage }: { usage: Usage | null }) {
         tabIndex={0}
       >
         <span className="usage-bar" aria-hidden="true">
-          <span className="usage-bar-fill" style={{ width: `${String(percent)}%` }} />
+          {usage ? (
+            <span className="usage-bar-fill" style={{ width: `${String(percent)}%` }} />
+          ) : null}
         </span>
       </span>
     </Tooltip>

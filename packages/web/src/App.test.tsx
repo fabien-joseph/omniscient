@@ -100,7 +100,7 @@ describe('App', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('Ready');
   });
 
-  it('shows the usage indicator once the agent reports it, and the empty state before', async () => {
+  it('fills the usage indicator once the agent reports it, and shows the empty state before', async () => {
     render(<App />);
     const ws = live();
     act(() => {
@@ -117,7 +117,7 @@ describe('App', () => {
       });
     });
     expect(screen.getByText('What should we work on?')).toBeInTheDocument();
-    expect(screen.queryByTestId('usage')).toBeNull();
+    expect(screen.getByTestId('usage')).toHaveAttribute('aria-valuenow', '0');
     act(() => {
       ws?.receive({
         type: 'agent_event',
@@ -133,7 +133,7 @@ describe('App', () => {
     });
     expect(screen.getByTestId('usage')).toHaveAttribute('aria-valuenow', '60');
     await userEvent.hover(screen.getByTestId('usage'));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('76,800');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('77k of 128k');
   });
 
   it('does not render raw HTML from the agent', () => {

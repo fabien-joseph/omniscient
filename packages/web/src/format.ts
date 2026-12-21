@@ -19,11 +19,16 @@ export function formatCost(cost: { amount: number; currency: string }): string {
   }
 }
 
-/** Short label, e.g. `12% · 15k/128k · $0.02`. */
-/** Tooltip with the exact numbers. */
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
+
+/** A rounded count of tokens: "812", "4.3k", "128k", "1.5M". */
+export function formatTokens(tokens: number): string {
+  return compact.format(tokens).replace('K', 'k');
+}
+
+/** Tooltip, e.g. `15k of 128k tokens used (12%) · cost $0.02`. */
 export function usageTitle(usage: Usage): string {
-  const nf = new Intl.NumberFormat('en-US');
-  const base = `${nf.format(usage.usedTokens)} of ${nf.format(usage.contextSize)} tokens used (${String(usagePercent(usage))}%)`;
+  const base = `${formatTokens(usage.usedTokens)} of ${formatTokens(usage.contextSize)} tokens used (${String(usagePercent(usage))}%)`;
   return usage.cost ? `${base} · cost ${formatCost(usage.cost)}` : base;
 }
 
