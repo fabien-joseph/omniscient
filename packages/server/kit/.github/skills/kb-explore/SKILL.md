@@ -1,6 +1,6 @@
 ---
 name: kb-explore
-description: Explore a project's code and document it in the knowledge base, or one of its business flows. Use when the user says they cloned or pulled a new project, asks to explore, discover, document or map a project or a flow, or asks about a project the base has no sheet for.
+description: Explore a project's code and document it in the knowledge base, or one of its business flows. Use when the user says they cloned or pulled a new project, asks to explore, discover, document or map a project or a flow. Not for a question about a project, even one the base has no sheet for.
 ---
 
 Explore and document: $ARGUMENTS
@@ -56,16 +56,30 @@ limited. A project of thousands of files is mapped from its tree and its central
 3. Find the entry points by kind (controllers, consumers, jobs, `main`) and their naming pattern.
 4. For every service the project calls or is called by, look for its clone under `<root>`
    (MAINTAIN.md, Project locations): if there is one, it is a project of the base, named by its id even if it has
-   no sheet yet. Read no further than its README and the entry point the project uses.
-5. Look for secrets committed in the project (configuration files, profiles, SQL scripts, test data,
+   no sheet yet. Read no further than its README and the entry point the project uses. A client, publisher or
+   listener makes a link only if some code that runs calls it: a class nothing uses is a trap, not a link.
+5. Look for traps along the main flows. They are what later agents miss most. One search each, then
+   the code that settles it:
+   - **What gives up**: after the last retry of a call, an outbox or a job, does anything take it up again?
+   - **What has one end only**: an event nobody publishes or nobody consumes, a service, listener or job
+     that nothing calls, a feature off by default, a stub.
+   - **What is left half done**: a remote call or a message sent before or after the commit, when the
+     other half fails, or when the same request comes twice.
+   - **What misleads**: a comment, README or name the code contradicts; twins (two classes with the same
+     name, two ways of doing the same thing, one of them unused).
+
+   Keep those that would lead to a wrong answer, one line each in "Pitfalls", with its anchor;
+   "probably" when you did not follow the code to the end.
+
+6. Look for secrets committed in the project (configuration files, profiles, SQL scripts, test data,
    logs): list each one by file and key, never its value, in `projects/<id>/secrets.md`. Never copy
    values met there or in a database. None: no file.
-6. Write `projects/<id>/overview.md` from `templates/overview.md`. Fill "Where to look" with the
+7. Write `projects/<id>/overview.md` from `templates/overview.md`. Fill "Where to look" with the
    questions a developer new to the project would ask first, 8 to 15, so that
    every zone holding logic is reached. Keep the front matter complete: `summary` and `aliases` feed
    the index. About 60 lines at most: it is read whole at each question. Leave out a section with nothing to say, except Purpose, Where to look and
    Dependencies.
-7. List the business flows you saw in "Business flows", most important first: what the project
+8. List the business flows you saw in "Business flows", most important first: what the project
    exists for before housekeeping. Fill Trigger and Route for each.
 
 ## 2b. Route pass (only for a flow the user named)
@@ -85,10 +99,11 @@ in the code. A term shared with other projects goes in the root `glossary.md` in
 ## 3. Finish
 
 1. Run `/kb-index` to refresh the index in AGENTS.md and `system-map.md`.
-2. Check your own files: every line has an anchor in the code; nothing copied that the code says
-   exactly (lists of states, values, counts, parameters); every claim of safety names its mechanism;
-   no secret or configuration value; `status: draft`; `author` gives your model's real name, or
-   `unknown`; `last_edit` is `<whoami> (<model>)`; `repo` and `reference_branch` filled in.
+2. Check your own files: every line has an anchor in the code (paths in full from the clone, with
+   the extension); nothing copied that the code says exactly (lists of states, values, counts,
+   parameters); every claim of safety names its mechanism; no secret, configuration value or path of this computer;
+   `status: draft`; `author` gives your model's real name, or `unknown`;
+   `last_edit` is `<whoami> (<model>)`; `repo` and `reference_branch` filled in.
 3. Publish as MAINTAIN.md says (Writing to the base):
    `bash <base>/scripts/publish.sh "docs(<id>): explore <project or flow>" <changed paths>` (or
    commit on the `kb/` branch when review branches are configured). Tell the user what you wrote

@@ -30,7 +30,10 @@ detail: `system-map.md`. Open them only if the question needs them.
 4. **Answer from the code you read**, not from the map or a comment. Before answering, check that each
    part of the question is covered by code you read; if not, look again; if yes, stop. Never say that
    something happens because its receiving side exists: find the code that triggers it.
-5. **Do not change the base** for a question. When the message ends with an Omniscient map check, do what
+5. **No project is named** (a symptom, a ticket): choose candidates in the index, and search the words of the
+   question in all the clones at once, file names only. Open the maps of the projects found, then
+   look at those they call and those that call them, before you answer. Name every project concerned.
+6. **Do not change the base** for a question. When the message ends with an Omniscient map check, do what
    it says about the map. Otherwise, if the map was stale or wrong, end your answer with one
    line: what is out of date, and that the user can ask you to update the base.
 

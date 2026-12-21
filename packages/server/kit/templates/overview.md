@@ -16,7 +16,9 @@ status: draft # draft | reviewed
 <!-- A map of the code for agents: where things are and why, never a copy of what the code says.
      Terse lines, no prose. Each line names an anchor: a path, a key type, a search term.
      Read whole at each question about the project: about 60 lines at most, nothing that a search
-     in the code finds at once. Paths start from the clone. -->
+     in the code finds at once. Paths in full from the clone's root, with the extension, never
+     shortened (`query/QueryEngine`, `service/.../Foo.java`): Omniscient uses them to detect a stale
+     map. A type already located by its zone's path may be cited by its bare name. -->
 
 # <Name>
 

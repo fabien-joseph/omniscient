@@ -191,7 +191,7 @@ describe('upgradeKnowledgeBase', () => {
 
   it('does not print the review branches note when already v8 or already configured', () => {
     const { dir, kitDir, commit, read, write } = setup();
-    const lines = upgradeKnowledgeBase(dir, { kitDir, env, version: 8 });
+    const lines = upgradeKnowledgeBase(dir, { kitDir, env, version: KIT_VERSION });
     expect(lines.join('\n')).not.toContain('Use review branches.');
 
     const manifest = JSON.parse(read(MANIFEST)) as {
@@ -203,7 +203,7 @@ describe('upgradeKnowledgeBase', () => {
     write('AGENTS.md', `${read('AGENTS.md')}\n- Use review branches.\n`);
     commit('v7 with review branches');
 
-    const lines2 = upgradeKnowledgeBase(dir, { kitDir, env, version: 8 });
+    const lines2 = upgradeKnowledgeBase(dir, { kitDir, env, version: KIT_VERSION });
     expect(lines2.join('\n')).not.toContain('Use review branches.');
   });
 });

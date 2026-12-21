@@ -1,6 +1,6 @@
 ---
 name: kb-update
-description: Bring a project's sheets in the knowledge base up to date with its code, and record what was learned in the current conversation. Use when the user says a project changed or asks to update the base, or when a sheet's commit_read is behind its code.
+description: Bring a project's sheets in the knowledge base up to date with its code, and record what was learned in the current conversation. Use when the user says a project changed or asks to update the base. Not for a question about a project, even when its sheet is behind the code.
 ---
 
 Update the knowledge base for: $ARGUMENTS
