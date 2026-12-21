@@ -106,7 +106,9 @@ but it works on any Linux or macOS machine.
   short map per project, who calls whom), Omniscient starts in it and gives Copilot CLI
   access to your projects' clones. Ask in plain words ("explore the project X", "how do returns work
   in Y?"): the agent opens the maps, goes to the right code and answers from it. Most useful for questions across several projects. The base works
-  with Copilot CLI alone too; `omniscient upgrade` brings its rules up to date
+  with Copilot CLI alone too; `omniscient upgrade` brings its rules up to date. Its `docs/` folder is for people:
+  functional documentation that agents neither read nor review unless asked, each new one a new
+  version (`app-v1`, `app-v2`)
 
 - **Maps kept up to date**: Omniscient compares each map with the project's main branch on `origin`
   (a `git fetch` and a comparison: no model, and your branch and files are left alone). It counts as

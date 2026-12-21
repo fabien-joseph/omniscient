@@ -1,0 +1,3 @@
+# Read by ripgrep, the search tool of agents: docs/ is written for people, so a search of the whole
+# base leaves it out. A search that names the folder (rg <words> docs/) still finds it.
+/docs/

@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
 # Stages, secret-scans, commits and pushes knowledge base changes on the default branch.
 #
-#   bash scripts/publish.sh "<commit message>" <path>...
+#   bash scripts/publish.sh [--replace-docs] "<commit message>" <path>...
 #
 # Paths are relative to the base (${KB_BASE:-<folder of the script>/..}).
 # Only the given paths are staged and committed; other staged or modified files stay untouched.
 # Added lines in *.md files outside any references/ folder are scanned for high-confidence
 # secrets and personal data before committing and again across all unpushed commits before pushing.
+# Documents for people (docs/) are only added, never changed nor deleted, without --replace-docs.
 set -euo pipefail
 
 usage() {
-  echo 'Usage: bash scripts/publish.sh "<commit message>" <path>...' >&2
+  echo 'Usage: bash scripts/publish.sh [--replace-docs] "<commit message>" <path>...' >&2
   exit 2
 }
+
+replace_docs=0
+if [[ "${1:-}" == "--replace-docs" ]]; then
+  replace_docs=1
+  shift
+fi
 
 if [[ $# -lt 2 ]] || [[ -z "$1" ]]; then
   usage
@@ -86,6 +93,17 @@ scan() {
 }
 
 git add -A -- "$@"
+
+if [[ "$replace_docs" -eq 0 ]]; then
+  changed="$(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=a -- "$@" |
+    awk '/^docs\// && $0 != "docs/README.md"')" || exit 1
+  if [[ -n "$changed" ]]; then
+    git reset -q -- "$@"
+    echo "Nothing committed: these documents exist already. Restore them (git restore <file>) and write a new version (<name>-v<N>), unless the user explicitly asked to replace them (--replace-docs):" >&2
+    echo "$changed" >&2
+    exit 1
+  fi
+fi
 
 # Scan 1: staged additions for the given paths only.
 hits="$(scan diff --cached -U0 --no-color --no-ext-diff --no-textconv -- "$@")"

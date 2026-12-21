@@ -13,7 +13,8 @@ why. The code is the truth. Answer the user in their language; write the base in
 <!-- kb-index:end -->
 
 Business terms: `glossary.md`. Specifications: `references/INDEX.md`. Calls between projects in
-detail: `system-map.md`. Open them only if the question needs them.
+detail: `system-map.md`. Open them only if the question needs them. `docs/` is written for people,
+unchecked and maybe out of date: never open, search or cite it unless the user asks for it.
 
 ## Answering a question about a project
 
@@ -45,8 +46,8 @@ detail: `system-map.md`. Open them only if the question needs them.
 A clone is not in the folder given above, or none is given: see Project locations in `MAINTAIN.md`. A
 project is not in the index: answer from its clone, and say that the user can ask you to explore it.
 
-To explore, update, review, index or validate sheets, or add a reference document, read
-`MAINTAIN.md` first: it says which procedure to follow.
+To explore, update, review, index or validate sheets, add a reference document, or write a document
+for people, read `MAINTAIN.md` first: it says which procedure to follow.
 
 ## Team rules
 

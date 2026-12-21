@@ -13,10 +13,18 @@ to the same procedures. Recognize the intent and follow the matching procedure:
 | cloned or pulled a new project, or asks to explore or document one | `.github/skills/kb-explore/SKILL.md` |
 | says a project changed, or asks to bring the base up to date       | `.github/skills/kb-update/SKILL.md`  |
 | put a document in a `references/<doc>/original/` folder            | `.github/skills/kb-ingest/SKILL.md`  |
+| asks for a functional documentation, or any document for people    | `.github/skills/kb-doc/SKILL.md`     |
 | asks to review the base, a project's sheets or a `kb/` branch      | `.github/skills/kb-review/SKILL.md`  |
 | says sheets are validated, approved or good to go                  | Validating, below                    |
 
 If the intent is unclear, ask one short question.
+
+## Documents for people
+
+`docs/` holds documents for people, not sheets. Exploring, updating, reviewing, validating and indexing
+leave it alone: do not read it, check it, fix it, nor take it as a source. Never change an existing
+document there unless the user explicitly asks: a new one is a new version beside it
+(`.github/skills/kb-doc/SKILL.md`).
 
 ## Validating
 
@@ -90,7 +98,7 @@ on a documented project:
   parts with `node <base>/scripts/build-index.mjs` (`.github/skills/kb-index/SKILL.md`), and publish
   `AGENTS.md system-map.md` with the sheet.
 - Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review [branch|project]`,
-  `/kb-ingest <reference folder>`, `/kb-index`.
+  `/kb-ingest <reference folder>`, `/kb-doc <project>`, `/kb-index`.
 
 ## Conventions for everything you write here
 
@@ -120,7 +128,7 @@ on a documented project:
 - **Your model.** `author` and `last_edit` give the model's real name ("claude-opus-4.5") when you
   know it, never "auto"; otherwise write `unknown`. Do not ask the user.
 - **Small files.** A sheet stays under ~400 lines; beyond that, split it by flow or module.
-- **English** for every committed file: content, file and folder names, YAML keys, commit messages,
+- **English** for every committed file, except in `docs/`: content, file and folder names, YAML keys, commit messages,
   branch names. Class names and terms from the code stay as they are, and so do the business terms
   `glossary.md` says to keep.
 - **Relative links** between sheets (`../orders/overview.md`).

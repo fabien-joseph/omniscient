@@ -11,6 +11,8 @@ What to review:
 - **A project** (or sheets) named by the user: its sheets, whole.
 - **Nothing named**: every sheet whose front matter says `status: draft`, whole.
 
+Never `docs/`: those documents are for people and are not reviewed.
+
 Do not trust the sheets: check them against the code. Another model than the one in `author` is
 advised: if it is the same, or either is `unknown`, say so in one line and go on. If this
 conversation wrote or changed the sheets, suggest a new conversation for the review.

@@ -50,12 +50,14 @@ describe('knowledge kit', () => {
     const agents = await read('AGENTS.md');
     expect(agents).toContain('**Do not change the base**');
     expect(agents).toContain('diff --dirstat=files,5 <commit_read> <reference_branch>');
-    expect(agents).toContain('read\n`MAINTAIN.md` first');
+    expect(agents).toContain('read `MAINTAIN.md` first');
   });
 
   it('gives every skill a name matching its folder and a description', async () => {
     const names = await skillNames();
-    expect(names.sort()).toEqual(['kb-explore', 'kb-index', 'kb-ingest', 'kb-review', 'kb-update']);
+    expect(names.sort()).toEqual([
+      ...['kb-doc', 'kb-explore', 'kb-index', 'kb-ingest', 'kb-review', 'kb-update'],
+    ]);
     for (const name of names) {
       const keys = frontMatter(await read(`.github/skills/${name}/SKILL.md`));
       expect(keys.get('name')).toBe(name);
@@ -138,6 +140,13 @@ describe('knowledge kit', () => {
     expect(ignore).toContain('locations.local.yaml');
     expect(ignore).toContain('references/*/original/');
     expect(ignore).toContain('projects/*/references/*/original/');
+  });
+
+  it('leaves the documents for people out of answers, searches and reviews', async () => {
+    expect(await read('AGENTS.md')).toMatch(/`docs\/`[^.]*never open, search or cite it unless/);
+    expect(await read('MAINTAIN.md')).toContain('## Documents for people');
+    expect(await read('.github/skills/kb-review/SKILL.md')).toContain('Never `docs/`');
+    expect((await read('.ignore')).split('\n')).toContain('/docs/');
   });
 
   it('writes in English only: no French left in the kit', async () => {
@@ -407,6 +416,33 @@ describe('publish.sh', () => {
       'references/spec',
     ]);
     expect(stdout).toContain('Committed and pushed to main.');
+  });
+
+  it('adds documents for people, and replaces one only when told to', async () => {
+    const { origin, c1, env } = await setupOriginAndClones();
+    const v1 = path.join(c1, 'docs/app-v1.md');
+    await mkdir(path.dirname(v1));
+    await writeFile(v1, 'one\n');
+    await runPublish(c1, env, 'docs: add app-v1', ['docs/app-v1.md']);
+
+    await writeFile(v1, 'changed\n');
+    await writeFile(path.join(c1, 'docs/app-v2.md'), 'two\n');
+    const refused = { code: 1, stderr: expect.stringContaining('docs/app-v1.md') as unknown };
+    await expect(runPublish(c1, env, 'docs: both', ['docs'])).rejects.toMatchObject(refused);
+    expect(git(c1, env, 'diff', '--cached', '--name-only')).toBe('');
+    // A new version does not need the old one untouched on disk.
+    await runPublish(c1, env, 'docs: add app-v2', ['docs/app-v2.md']);
+    expect(git(origin, env, 'show', 'main:docs/app-v1.md')).toBe('one');
+    expect(git(origin, env, 'show', 'main:docs/app-v2.md')).toBe('two');
+
+    await rm(v1);
+    await expect(runPublish(c1, env, 'docs: drop', ['docs'])).rejects.toMatchObject(refused);
+
+    await writeFile(v1, 'changed\n');
+    await run('bash', [publishScript, '--replace-docs', 'docs: replace', 'docs'], {
+      env: { ...env, KB_BASE: c1 },
+    });
+    expect(git(origin, env, 'show', 'main:docs/app-v1.md')).toBe('changed');
   });
 
   it('finds secrets whatever the file name and the diff settings of the user', async () => {

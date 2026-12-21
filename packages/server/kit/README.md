@@ -30,11 +30,12 @@ alone.
 | "Document the return flow of Orders"                              | Follows the flow through the code: `projects/orders/flows/returns.md`                                                             |
 | "Orders changed a lot, update the base"                           | Compares the sheets with the code since the commit they describe, and updates them                                                |
 | "I put the partner API spec in references/api-spec/original"      | Converts it, summarizes it, indexes it                                                                                            |
+| "Write a functional documentation of Orders"                      | Writes it for people in `docs/orders-v1.md`, or the next version: never replaces an existing one unless you ask                   |
 | "Review the base", or "review the sheets of orders" (new session) | Checks every claim of the draft sheets against the code and fixes them directly; another model than the writer is advised         |
 | "Validate the sheets of orders"                                   | Marks them `status: reviewed`, signed with your name: only on your word                                                           |
 
 The same procedures exist as shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`,
-`/kb-review [branch|project]`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map with `scripts/build-index.mjs`, no model needed).
+`/kb-review [branch|project]`, `/kb-ingest <folder>`, `/kb-doc <project>`, `/kb-index` (rebuilds the index and the system map with `scripts/build-index.mjs`, no model needed).
 
 A question never changes the base: the agent writes to it when you ask it to explore, update, review
 or add something, and tells you what it wrote. By default it pulls, checks for secrets with
@@ -54,6 +55,8 @@ glossary.md               business terms shared by several projects
 projects/<id>/            overview.md (the map); on request flows/<flow>.md, glossary.md;
                           secrets.md (secrets committed in the code: file and key), references/
 references/               documents shared by several projects; INDEX.md lists them
+docs/                     documents for people (<name>-v<N>): agents neither read nor review them
+                          unless asked
 templates/                templates of the sheets (front matter includes author and last_edit)
 scripts/                  publish.sh (secret scan, commit, push), build-index.mjs (index and system map),
                           convert-reference.sh
@@ -63,4 +66,4 @@ scripts/                  publish.sh (secret scan, commit, push), build-index.mj
 ## Rules
 
 Every claim cites its source in the code; no secret or configuration value; English in every
-committed file; sheets under ~400 lines. The details are in `MAINTAIN.md`.
+committed file except `docs/`; sheets under ~400 lines. The details are in `MAINTAIN.md`.
