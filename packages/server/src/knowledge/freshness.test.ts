@@ -442,6 +442,121 @@ describe('checkMap', () => {
     ]);
   });
 
+  describe('abbreviated cited paths', () => {
+    /** Commits `before`, applies `change` in a second commit and checks a map citing `anchors`. */
+    async function checkAbbreviated(
+      before: Record<string, string>,
+      change: (repo: string) => void,
+      anchors: readonly string[],
+    ) {
+      const { home, base, dev } = setupWorkspace();
+      const repo = path.join(dev, 'abbreviated');
+      const initialSha = initRepo(repo, before);
+      change(repo);
+      commitAll(repo, 'change');
+      const map = writeMap(
+        base,
+        'abbreviated',
+        { commit_read: initialSha },
+        anchors.map((anchor) => `\`${anchor}\``).join(' '),
+      );
+      return checkMap(map, { baseDir: base, home, env: GIT_ENV });
+    }
+
+    const moveEngine = (repo: string) => {
+      removeFiles(repo, ['src/query/QueryEngine.java']);
+      writeFiles(repo, { 'src/search/Engine.java': 'class Engine {}\n' });
+    };
+    const files = { 'src/query/QueryEngine.java': 'class QueryEngine {}\n' };
+
+    it('detects a moved file cited without its extension', async () => {
+      const status = await checkAbbreviated(files, moveEngine, ['query/QueryEngine']);
+      expect(status.state).toBe('stale');
+      expect(status.reasons).toEqual(['cited path gone: query/QueryEngine']);
+    });
+
+    it('detects a moved file cited with its extension', async () => {
+      const status = await checkAbbreviated(files, moveEngine, ['query/QueryEngine.java']);
+      expect(status.reasons).toEqual(['cited path gone: query/QueryEngine.java']);
+    });
+
+    it('detects a gone file cited after an ellipsis, in ASCII or Unicode', async () => {
+      const status = await checkAbbreviated(files, moveEngine, [
+        'src/.../QueryEngine.java',
+        'src/…/QueryEngine',
+      ]);
+      expect(status.reasons).toEqual([
+        'cited path gone: src/.../QueryEngine.java, src/…/QueryEngine',
+      ]);
+    });
+
+    it('matches a single segment after an ellipsis', async () => {
+      const status = await checkAbbreviated(files, moveEngine, ['api/…/QueryEngine']);
+      expect(status.reasons).toEqual(['cited path gone: api/…/QueryEngine']);
+    });
+
+    it('detects a bare file name that is gone', async () => {
+      const status = await checkAbbreviated(files, moveEngine, ['QueryEngine.java']);
+      expect(status.reasons).toEqual(['cited path gone: QueryEngine.java']);
+    });
+
+    it('ignores a bare name without extension', async () => {
+      const status = await checkAbbreviated(files, moveEngine, ['QueryEngine']);
+      expect(status.reasons.join('\n')).not.toContain('cited path gone');
+    });
+
+    it('detects a deleted file', async () => {
+      const status = await checkAbbreviated(
+        files,
+        (repo) => {
+          removeFiles(repo, ['src/query/QueryEngine.java']);
+          writeFiles(repo, { 'README.md': 'x\n' });
+        },
+        ['query/QueryEngine'],
+      );
+      expect(status.reasons).toEqual(['cited path gone: query/QueryEngine']);
+    });
+
+    it('stays current when the move keeps the cited suffix valid', async () => {
+      const status = await checkAbbreviated(
+        files,
+        (repo) => {
+          removeFiles(repo, ['src/query/QueryEngine.java']);
+          writeFiles(repo, { 'core/query/QueryEngine.java': 'class QueryEngine {}\n' });
+        },
+        ['query/QueryEngine', 'QueryEngine.java', 'src/.../QueryEngine'],
+      );
+      expect(status.reasons.join('\n')).not.toContain('cited path gone');
+    });
+
+    it('ignores an ambiguous suffix', async () => {
+      const status = await checkAbbreviated(
+        {
+          'a/query/QueryEngine.java': 'class A {}\n',
+          'b/query/QueryEngine.java': 'class B {}\n',
+        },
+        (repo) => {
+          removeFiles(repo, ['a/query/QueryEngine.java', 'b/query/QueryEngine.java']);
+          writeFiles(repo, { 'README.md': 'x\n' });
+        },
+        ['query/QueryEngine'],
+      );
+      expect(status.reasons.join('\n')).not.toContain('cited path gone');
+    });
+
+    it('ignores an HTTP route', async () => {
+      const status = await checkAbbreviated(
+        { 'src/api/x': 'x\n' },
+        (repo) => {
+          removeFiles(repo, ['src/api/x']);
+          writeFiles(repo, { 'README.md': 'x\n' });
+        },
+        ['/api/x'],
+      );
+      expect(status.reasons.join('\n')).not.toContain('cited path gone');
+    });
+  });
+
   it('detects a cited identifier removed from source and absent at target', async () => {
     const { home, base, dev } = setupWorkspace();
     const repo = path.join(dev, 'names');

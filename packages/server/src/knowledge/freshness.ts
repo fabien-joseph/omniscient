@@ -839,6 +839,59 @@ function normalizePathAnchor(anchor: string): string | undefined {
   return normalized === '' ? undefined : normalized;
 }
 
+/** Paths of a tree indexed by their last segment, to resolve abbreviated anchors without scanning. */
+type SuffixIndex = Map<string, { path: string; form: string; stripped: boolean }[]>;
+
+/**
+ * Indexes every file and folder by its last segment, and files also by their name without the last
+ * extension (`query/QueryEngine` for `query/QueryEngine.java`).
+ */
+function buildSuffixIndex(files: ReadonlySet<string>, dirs: ReadonlySet<string>): SuffixIndex {
+  const index: SuffixIndex = new Map();
+  const add = (path: string, form: string, stripped: boolean): void => {
+    const key = form.slice(form.lastIndexOf('/') + 1);
+    const entries = index.get(key);
+    if (entries) entries.push({ path, form, stripped });
+    else index.set(key, [{ path, form, stripped }]);
+  };
+  for (const dir of dirs) add(dir, dir, false);
+  for (const file of files) {
+    add(file, file, false);
+    const dot = file.lastIndexOf('.');
+    if (dot > file.lastIndexOf('/') + 1) add(file, file.slice(0, dot), true);
+  }
+  return index;
+}
+
+/**
+ * The part of an abbreviated anchor that can be matched as a path suffix, or undefined when the
+ * anchor is not a path: routes, URLs, text with spaces, `..` segments, a bare name without an
+ * extension, or nothing after an ellipsis. `fullName` is set when only a file's full name may match.
+ */
+function abbreviatedSuffix(candidate: string): { suffix: string; fullName: boolean } | undefined {
+  if (candidate.startsWith('/') || /\s|:\/\//.test(candidate)) return undefined;
+  const segments = candidate.split('/');
+  if (segments.includes('..')) return undefined;
+  const lastEllipsis = segments.findLastIndex((segment) => segment === '...' || segment === '…');
+  const suffix = segments.slice(lastEllipsis + 1).join('/');
+  if (suffix === '') return undefined;
+  if (segments.length === 1) {
+    return /.\.[^.]+$/.test(suffix) ? { suffix, fullName: true } : undefined;
+  }
+  return { suffix, fullName: false };
+}
+
+/** Paths of the tree that end with `suffix` on segment boundaries. */
+function matchSuffix(index: SuffixIndex, suffix: string, fullName: boolean): Set<string> {
+  const matches = new Set<string>();
+  const entries = index.get(suffix.slice(suffix.lastIndexOf('/') + 1)) ?? [];
+  for (const { path, form, stripped } of entries) {
+    if (fullName && stripped) continue;
+    if (form === suffix || form.endsWith(`/${suffix}`)) matches.add(path);
+  }
+  return matches;
+}
+
 function findGonePaths(
   anchors: readonly string[],
   oldFiles: ReadonlySet<string>,
@@ -849,16 +902,32 @@ function findGonePaths(
   const pathAnchors = new Set<string>();
   const citedPaths = new Set<string>();
   const goneSet = new Set<string>();
+  let oldIndex: SuffixIndex | undefined;
+  let newIndex: SuffixIndex | undefined;
 
   for (const anchor of anchors) {
     const candidate = normalizePathAnchor(anchor);
     if (candidate === undefined) continue;
-    if (!oldFiles.has(candidate) && !oldDirs.has(candidate)) continue;
-    pathAnchors.add(anchor);
-    citedPaths.add(candidate);
-    if (!newFiles.has(candidate) && !newDirs.has(candidate)) {
-      goneSet.add(candidate);
+    if (oldFiles.has(candidate) || oldDirs.has(candidate)) {
+      pathAnchors.add(anchor);
+      citedPaths.add(candidate);
+      if (!newFiles.has(candidate) && !newDirs.has(candidate)) {
+        goneSet.add(candidate);
+      }
+      continue;
     }
+
+    // Maps often abbreviate paths: a single match in the old tree means the anchor cites it.
+    const abbreviated = abbreviatedSuffix(candidate);
+    if (abbreviated === undefined) continue;
+    const { suffix, fullName } = abbreviated;
+    oldIndex ??= buildSuffixIndex(oldFiles, oldDirs);
+    const oldMatches = matchSuffix(oldIndex, suffix, fullName);
+    if (oldMatches.size !== 1) continue;
+    pathAnchors.add(anchor);
+    for (const cited of oldMatches) citedPaths.add(cited);
+    newIndex ??= buildSuffixIndex(newFiles, newDirs);
+    if (matchSuffix(newIndex, suffix, fullName).size === 0) goneSet.add(candidate);
   }
 
   return { pathAnchors, citedPaths, gonePaths: [...goneSet] };
