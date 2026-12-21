@@ -86,8 +86,9 @@ on a documented project:
     (`docs(<id>): <what>`). When done, switch back to the branch you started on. Pushing, merge
     requests and merging are the user's.
 - Use `status: draft` in sheets you write or change (see Validating).
-- When a sheet's `summary`, `aliases`, dependencies or flows change, rebuild the generated parts
-  (`.github/skills/kb-index/SKILL.md`).
+- When a sheet's `summary`, `aliases`, `terms`, dependencies or flows change, rebuild the generated
+  parts with `node <base>/scripts/build-index.mjs` (`.github/skills/kb-index/SKILL.md`), and publish
+  `AGENTS.md system-map.md` with the sheet.
 - Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review [branch|project]`,
   `/kb-ingest <reference folder>`, `/kb-index`.
 

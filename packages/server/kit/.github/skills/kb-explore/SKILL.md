@@ -98,14 +98,15 @@ in the code. A term shared with other projects goes in the root `glossary.md` in
 
 ## 3. Finish
 
-1. Run `/kb-index` to refresh the index in AGENTS.md and `system-map.md`.
+1. Fill `terms` in the front matter, then run `node <base>/scripts/build-index.mjs` to refresh the index
+   in AGENTS.md and `system-map.md` (`/kb-index`), and deal with the links it says to check.
 2. Check your own files: every line has an anchor in the code (paths in full from the clone, with
    the extension); nothing copied that the code says exactly (lists of states, values, counts,
    parameters); every claim of safety names its mechanism; no secret, configuration value or path of this computer;
    `status: draft`; `author` gives your model's real name, or `unknown`;
    `last_edit` is `<whoami> (<model>)`; `repo` and `reference_branch` filled in.
 3. Publish as MAINTAIN.md says (Writing to the base):
-   `bash <base>/scripts/publish.sh "docs(<id>): explore <project or flow>" <changed paths>` (or
+   `bash <base>/scripts/publish.sh "docs(<id>): explore <project or flow>" <changed paths> AGENTS.md system-map.md` (or
    commit on the `kb/` branch when review branches are configured). Tell the user what you wrote
    (each file in one line), what publish answered, what stays open, and that the sheet is usable at
    once; they can ask for a review if they want one.

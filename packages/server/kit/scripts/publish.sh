@@ -145,7 +145,7 @@ fi
 
 if ! git rebase -q --autostash "origin/$default" >/dev/null 2>&1; then
   git rebase --abort >/dev/null 2>&1 || true
-  echo "Committed, not pushed: the same lines changed on origin. Run git pull --rebase, resolve (rebuild generated parts with /kb-index), then run this again." >&2
+  echo "Committed, not pushed: the same lines changed on origin. Run git pull --rebase, resolve (rebuild generated parts with node scripts/build-index.mjs), then run this again." >&2
   exit 1
 fi
 

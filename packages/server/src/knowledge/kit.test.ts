@@ -97,7 +97,7 @@ describe('knowledge kit', () => {
         expect(keys.has(key), `${template}: ${key}`).toBe(true);
       }
     }
-    for (const key of ['aliases', 'repo', 'reference_branch']) {
+    for (const key of ['aliases', 'terms', 'repo', 'reference_branch']) {
       expect(frontMatter(await read('templates/overview.md')).has(key), key).toBe(true);
     }
     const refKeys = frontMatter(await read('templates/reference-summary.md'));

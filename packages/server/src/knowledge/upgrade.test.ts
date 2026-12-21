@@ -71,6 +71,21 @@ describe('upgradeKnowledgeBase', () => {
     expect(git('status', '--porcelain')).toBe('');
   });
 
+  it('delivers the index script to a base without it, and keeps the generated index of the base', () => {
+    const { dir, kitDir, git, commit, read, write } = setup();
+    // A base from before kit v10: no script, and an index in the old format.
+    git('rm', '-q', 'scripts/build-index.mjs');
+    const old = read('AGENTS.md').replace(
+      /(<!-- kb-index:start[^>]*-->)[\s\S]*?(<!-- kb-index:end -->)/,
+      '$1\n\n| Project | Aliases | Summary | Sheet |\n| --- | --- | --- | --- |\n| orders | O | Orders | x |\n\n$2',
+    );
+    write('AGENTS.md', old);
+    commit('old base');
+    const lines = upgradeKnowledgeBase(dir, { kitDir, env });
+    expect(lines).toContain('added    scripts/build-index.mjs');
+    expect(read('AGENTS.md')).toContain('| orders | O | Orders | x |');
+  });
+
   it('keeps a kit file changed by hand, and keeps noticing it', () => {
     const { dir, kitDir, commit, read, write, writeKit } = setup();
     write(SKILL, 'my own explore');

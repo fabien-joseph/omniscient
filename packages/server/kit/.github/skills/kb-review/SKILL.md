@@ -59,9 +59,10 @@ line with the sheets.
      history, so the secret must be changed.
    - Keep `status: draft` on every sheet. In each sheet you change, update `last_edit` to
      `<whoami> (<model>)`.
-2. If you changed a summary, alias, dependency or flow, run `/kb-index`.
+2. If you changed a summary, alias, term, dependency or flow, run
+   `node <base>/scripts/build-index.mjs` (`/kb-index`).
 3. If you changed any file, publish as MAINTAIN.md says (Writing to the base):
-   `bash <base>/scripts/publish.sh "docs(<id>): review" <changed paths>` (or, for a `kb/` branch
+   `bash <base>/scripts/publish.sh "docs(<id>): review" <changed paths> AGENTS.md system-map.md` (or, for a `kb/` branch
    or when review branches are configured, commit on that branch and switch back).
 4. Tell the user: what was wrong and fixed, how many claims were checked, what remains doubtful,
    and what publish answered. Remind them that "validate the sheets of `<project>`" marks them

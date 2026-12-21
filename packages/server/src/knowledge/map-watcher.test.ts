@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -159,7 +166,7 @@ describe('MapWatcher', () => {
     expect(note.text).not.toContain('Only answer the user: do not update the map yourself');
     expect(note.text).toContain(`git -C ${repo} diff ${initialSha} ${targetSha}`);
     expect(note.text).toContain(
-      'Change only files under projects/orders/. Do not edit AGENTS.md or system-map.md and do not run kb-index: if the summary, the aliases or the calls to other projects changed, say in your last line that the index needs /kb-index.',
+      'Change only files under projects/orders/. Do not edit AGENTS.md or system-map.md and do not run scripts/build-index.mjs: Omniscient rebuilds the index when it commits.',
     );
     expect(note.text).toContain('Never write a secret or personal data.');
     expect(note.text).toContain('last_edit:');
@@ -533,6 +540,74 @@ describe('MapWatcher', () => {
     expect(status).toContain('M AGENTS.md');
     expect(status).toContain('M system-map.md');
     expect(watcher.items[0]?.updating).toBe(false);
+  });
+
+  describe('index rebuilt with the map', () => {
+    const INDEXED_AGENTS = `# Base\n\n<!-- kb-index:start — old text -->\n\n<!-- kb-index:end -->\n\n## Team rules\n`;
+    const MAP_WITH_MARKERS =
+      '# System map\n\n<!-- kb-system-map:start -->\n\n<!-- kb-system-map:end -->\n';
+
+    async function setup(agents: string) {
+      const { home, base, dev } = setupBase(agents);
+      writeFiles(base, { 'system-map.md': MAP_WITH_MARKERS });
+      commitAll(base, 'markers');
+      const origin = path.join(home, 'origin.git');
+      mkdirSync(origin, { recursive: true });
+      git(origin, 'init', '--bare', '-b', 'main');
+      git(base, 'remote', 'add', 'origin', origin);
+      const { targetSha } = addProjectAndMap(base, dev, 'orders', { stale: true });
+      git(base, 'push', '-q', '-u', 'origin', 'main');
+      const logs: string[] = [];
+      const watcher = new MapWatcher({
+        baseDir: base,
+        home,
+        env: GIT_ENV,
+        log: (line) => {
+          logs.push(line);
+        },
+        onChange: () => undefined,
+      });
+      const note = await watcher.prepareUpdate('orders');
+      writeFiles(base, {
+        'projects/orders/overview.md': `---\nproject: orders\naliases: [Orders]\nsummary: Order intake.\ncommit_read: ${targetSha.slice(0, 12)}\nreference_branch: main\n---\n\nUpdated.\n`,
+      });
+      return { base, origin, watcher, note, logs };
+    }
+
+    it('publishes the rebuilt index and system map along with the map', async () => {
+      const { base, origin, watcher, note } = await setup(INDEXED_AGENTS);
+      await watcher.settle(note.update);
+
+      const committed = git(origin, 'show', '--name-only', '--pretty=').split('\n').sort();
+      expect(committed).toEqual(['AGENTS.md', 'projects/orders/overview.md', 'system-map.md']);
+      expect(git(origin, 'show', 'main:AGENTS.md')).toContain(
+        '| orders | Orders |  | Order intake. |',
+      );
+      expect(git(base, 'status', '--porcelain')).toBe('');
+    });
+
+    it('does not run the script when AGENTS.md has uncommitted changes, and leaves it alone', async () => {
+      const { base, origin, watcher, note, logs } = await setup(INDEXED_AGENTS);
+      const edited = `${INDEXED_AGENTS}\n- Use my rule.\n`;
+      writeFiles(base, { 'AGENTS.md': edited });
+      await watcher.settle(note.update);
+
+      expect(git(origin, 'show', '--name-only', '--pretty=')).toBe('projects/orders/overview.md');
+      expect(readFileSync(path.join(base, 'AGENTS.md'), 'utf8')).toBe(edited);
+      expect(git(base, 'status', '--porcelain')).not.toContain('system-map.md');
+      expect(logs.some((line) => line.includes('uncommitted changes in AGENTS.md'))).toBe(true);
+    });
+
+    it('still publishes the map when the script fails', async () => {
+      // No markers in AGENTS.md: the script refuses and writes nothing.
+      const { base, origin, watcher, note, logs } = await setup(DEFAULT_AGENTS);
+      await watcher.settle(note.update);
+
+      expect(git(origin, 'show', '--name-only', '--pretty=')).toBe('projects/orders/overview.md');
+      expect(git(base, 'status', '--porcelain')).toBe('');
+      expect(logs.some((line) => line.includes('index not rebuilt for orders'))).toBe(true);
+      expect(logs.some((line) => line.includes('Committed and pushed to main.'))).toBe(true);
+    });
   });
 
   it('settle commits nothing when commit_read does not match target, and logs', async () => {

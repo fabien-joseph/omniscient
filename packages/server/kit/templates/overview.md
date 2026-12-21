@@ -1,6 +1,7 @@
 ---
 project: <id> # stable lowercase id, also the folder name and the key in locations.yaml
 aliases: [<Name>, <Other name>] # what people call it; used to find it in the index
+terms: [<word>, <word>] # up to 8 words a ticket or question would use that the name and summary do not say
 summary: <One sentence: what the project does, for whom.>
 repo: <clone URL> # `git remote get-url origin`; empty when there is none
 reference_branch: main # the branch the sheets describe
@@ -15,6 +16,7 @@ status: draft # draft | reviewed
 
 <!-- A map of the code for agents: where things are and why, never a copy of what the code says.
      Terse lines, no prose. Each line names an anchor: a path, a key type, a search term.
+     `terms`: business objects, topics, job names; used to find the project when it is not named.
      Read whole at each question about the project: about 60 lines at most, nothing that a search
      in the code finds at once. Paths in full from the clone's root, with the extension, never
      shortened (`query/QueryEngine`, `service/.../Foo.java`): Omniscient uses them to detect a stale
@@ -37,10 +39,15 @@ the zone or file and what to search there. The answer itself stays in the code.
 
 ## Dependencies
 
-- Calls: `<project id>` — why, through which client (`path/Client.java`).
+- Calls: `<project id>`, `<project id>` — why, through which client (`path/Client.java`).
 - Called by: `<project id>` — why.
+- Library: `<library id>` — shared code used, not a call.
+- Calls: `[(<system name>)]` — a system outside the base (carrier, SaaS, broker).
 
-Use project ids from the index; `/kb-index` builds `system-map.md` from this section.
+One bullet per label: ids in backticks, then `—` and the reason (a few words). Ids are project ids
+from the index. Anything else (a class nothing calls, a doubt) goes to Pitfalls. State both sides: the
+script that builds `system-map.md` (`scripts/build-index.mjs`) compares this section with the one of
+the other project, and reports the links that only one of them states.
 
 ## Business flows
 

@@ -24,6 +24,8 @@ const GIT_TIMEOUT_MS = 15_000;
 const PUBLISH_TIMEOUT_MS = 60_000;
 /** Minimum prefix length accepted when matching `commit_read` against the target commit. */
 const MIN_COMMIT_PREFIX = 7;
+/** The generated parts of a base, rebuilt by the kit's scripts/build-index.mjs. */
+const GENERATED_FILES = ['AGENTS.md', 'system-map.md'] as const;
 /** Length of the commit SHA written into `overview.md` front matter. */
 const COMMIT_READ_LENGTH = 12;
 
@@ -381,19 +383,24 @@ export class MapWatcher {
 
     const shortTarget = update.target.slice(0, COMMIT_READ_LENGTH);
     const message = `docs(${update.project}): update the map to ${shortTarget}`;
+    const generated = await this.rebuildIndex(update.project);
     // Always run the kit's own script, never the base's: the base is a shared repository.
     const script = path.join(DEFAULT_KIT_DIR, 'scripts', 'publish.sh');
     try {
-      const { stdout, stderr } = await execFileAsync('bash', [script, message, folder], {
-        encoding: 'utf8',
-        timeout: PUBLISH_TIMEOUT_MS,
-        env: {
-          ...this.env,
-          LC_ALL: 'C',
-          GIT_TERMINAL_PROMPT: '0',
-          KB_BASE: this.baseDir,
+      const { stdout, stderr } = await execFileAsync(
+        'bash',
+        [script, message, folder, ...generated],
+        {
+          encoding: 'utf8',
+          timeout: PUBLISH_TIMEOUT_MS,
+          env: {
+            ...this.env,
+            LC_ALL: 'C',
+            GIT_TERMINAL_PROMPT: '0',
+            KB_BASE: this.baseDir,
+          },
         },
-      });
+      );
       this.logPublishOutput(update.project, stdout, stderr);
     } catch (error) {
       const err = error as { stdout?: string; stderr?: string; message?: string };
@@ -401,6 +408,40 @@ export class MapWatcher {
       if (!logged) {
         this.log(`map publish refused for ${update.project}: ${errorMessage(error)}`);
       }
+    }
+  }
+
+  /**
+   * Rebuilds the project index and the system map with the kit's own script, so the map goes out
+   * with its index. Returns the generated files to publish with it: none when either one has
+   * uncommitted changes (the script is not run then: it would mix them with its own), or when the
+   * script fails (logged, never a reason to hold the map back).
+   */
+  private async rebuildIndex(project: string): Promise<string[]> {
+    try {
+      for (const file of GENERATED_FILES) {
+        if (!(await this.isPathClean(file))) {
+          this.log(`index not rebuilt for ${project}: uncommitted changes in ${file}`);
+          return [];
+        }
+      }
+      const script = path.join(DEFAULT_KIT_DIR, 'scripts', 'build-index.mjs');
+      await execFileAsync(process.execPath, [script], {
+        encoding: 'utf8',
+        timeout: GIT_TIMEOUT_MS,
+        env: { ...this.env, KB_BASE: this.baseDir },
+      });
+      const changed: string[] = [];
+      for (const file of GENERATED_FILES) {
+        if (!(await this.isPathClean(file))) changed.push(file);
+      }
+      return changed;
+    } catch (error) {
+      const err = error as { stderr?: string };
+      const stderr = err.stderr?.trim();
+      const detail = stderr !== undefined && stderr !== '' ? stderr : errorMessage(error);
+      this.log(`index not rebuilt for ${project}: ${detail}`);
+      return [];
     }
   }
 
@@ -701,7 +742,9 @@ function formatUpdateInstructions(map: ProjectMap, status: MapStatus, commits: b
     `Read the project ONLY at commit ${target} (${ref}): ${readCommands}. Never the working tree, never another branch. Only such plain git commands, at most piped to head, sort or wc (no awk, no script): the user is not there to allow others.`,
     'Correct or remove what is now wrong. Add a line only for the backbone of the project, as the skill says (What deserves a line): a new zone, a new system or project it depends on, a new flow across zones. A folder reported above as new is only a hint: when its subject belongs to a zone or a row the map already has, add nothing. Code that changed is not a reason to write: changing nothing but the front matter is a good result, and the usual one.',
     'Never lengthen a line that still leads to the right place, and never list modules, tables, fields, settings or values. Never write a secret or personal data.',
-    `Change only files under projects/${map.id}/. Do not edit AGENTS.md or system-map.md and do not run kb-index: if the summary, the aliases or the calls to other projects changed, say in your last line that the index needs /kb-index.`,
+    commits
+      ? `Change only files under projects/${map.id}/. Do not edit AGENTS.md or system-map.md and do not run scripts/build-index.mjs: Omniscient rebuilds the index when it commits.`
+      : `Change only files under projects/${map.id}/ and run \`node <base>/scripts/build-index.mjs\` when the summary, the aliases, the terms or the calls to other projects changed; publish AGENTS.md and system-map.md with the map.`,
     `Last, in the front matter of overview.md: commit_read: ${shortTarget}, branch_read: ${map.branch}, read_date: ${today}, last_edit: ${user} (<your model's real name, or unknown>), status: draft. Do it even when nothing else had to change.`,
     commits
       ? 'Do not commit: Omniscient commits and pushes when you are done.'

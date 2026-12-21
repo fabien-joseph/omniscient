@@ -56,10 +56,11 @@ of what the code says exactly.
 3. An `overview.md` written before kit v5 is longer than its template (zones, stack, configuration…):
    bring it back to `templates/overview.md`. Keep what leads to the right code as "Where to look"
    rows, rules and traps as "Pitfalls", and move committed secrets to `projects/<id>/secrets.md`.
-4. Run `/kb-index` if a summary, alias, dependency or flow changed, or if the index in `AGENTS.md` does
-   not give the clones' folder (written before kit v5).
+4. Run `node <base>/scripts/build-index.mjs` (`/kb-index`) if a summary, alias, term, dependency or
+   flow changed, or if the index in `AGENTS.md` lacks the Terms column or the clones' folder. Fill
+   `terms` in the front matter when it is missing.
 5. Publish as MAINTAIN.md says (Writing to the base):
-   `bash <base>/scripts/publish.sh "docs(<id>): update <what>" <changed paths>` (or commit on the
+   `bash <base>/scripts/publish.sh "docs(<id>): update <what>" <changed paths> AGENTS.md system-map.md` (or commit on the
    `kb/` branch when review branches are configured). Tell the user, in a short list, what changed
    in the base and why (a code change, or knowledge from this conversation), what publish answered,
    and that the sheets are usable at once; they can ask for a review if they want one.

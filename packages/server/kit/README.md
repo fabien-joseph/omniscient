@@ -34,14 +34,14 @@ alone.
 | "Validate the sheets of orders"                                   | Marks them `status: reviewed`, signed with your name: only on your word                                                           |
 
 The same procedures exist as shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`,
-`/kb-review [branch|project]`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map).
+`/kb-review [branch|project]`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map with `scripts/build-index.mjs`, no model needed).
 
 A question never changes the base: the agent writes to it when you ask it to explore, update, review
 or add something, and tells you what it wrote. By default it pulls, checks for secrets with
 `scripts/publish.sh`, commits on the default branch and pushes. To work through review branches
 `kb/<project>-<date>` instead, add `"Use review branches."` under Team rules in `AGENTS.md`: pushing
 and merging are then yours. Generated parts (the index in `AGENTS.md`, `system-map.md`) are never
-edited by hand: on a merge conflict there, ask the agent to rebuild them.
+edited by hand: on a merge conflict there, run `node scripts/build-index.mjs` again.
 
 ## Layout
 
@@ -55,7 +55,8 @@ projects/<id>/            overview.md (the map); on request flows/<flow>.md, glo
                           secrets.md (secrets committed in the code: file and key), references/
 references/               documents shared by several projects; INDEX.md lists them
 templates/                templates of the sheets (front matter includes author and last_edit)
-scripts/                  publish.sh (secret scan, commit, push), convert-reference.sh
+scripts/                  publish.sh (secret scan, commit, push), build-index.mjs (index and system map),
+                          convert-reference.sh
 .github/skills/           the /kb-* commands
 ```
 
