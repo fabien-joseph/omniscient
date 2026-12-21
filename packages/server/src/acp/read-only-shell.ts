@@ -45,6 +45,8 @@ function isAwkRead(args: readonly string[]): boolean {
   const [program = '', ...files] = rest;
   return (
     !program.startsWith('-') &&
+    // `awk "$program"`: only the shell knows what it runs.
+    !VARIABLE.test(program) &&
     !/>(?!=)|@|system|getline/.test(program) &&
     !program.replaceAll('||', '').includes('|') &&
     !files.some((file) => file.startsWith('-'))
@@ -55,8 +57,17 @@ function isAwkRead(args: readonly string[]): boolean {
 const HARMLESS_REDIRECTION = /(?:[12&]?>\s?\/dev\/null|[12]?>&[12])(?=$|[\s;|&)])/y;
 /** The one substitution agents use all the time: `$(basename "$dir")`. */
 const NAME_SUBSTITUTION = /\$\((?:basename|dirname) (?:"\$\w+"|\$\w+|[\w./~-]+)\)/y;
-/** Commands inside others, and expansions that do more than give a value. */
-const UNSAFE_EXPANSION = /`|\$\(|\$\{(?!\w+\})/y;
+/** Expansions that do more than give a value; `$(…)` is read apart, `$((…))` is not handled. */
+const UNSAFE_EXPANSION = /`|\$\(\(|\$\[|\$\{(?!\w+\})/y;
+
+/** An argument that is a variable, or a path below it: `$f`, `${dir}/src`. */
+const VARIABLE = /^\$(?:([a-z_]\w*)|\{([a-z_]\w*)\})(?:\/[\w./-]*)?$/i;
+/**
+ * Variables a line may set: lowercase or one letter, so none that programs or the shell obey (PATH,
+ * IFS, GIT_…; `path` is PATH in zsh).
+ */
+const SETTABLE_NAME = /^(?!path$)(?:[a-z][a-z\d_]*|[A-Z])$/;
+const ASSIGNMENT = /^(\w+)=([^]*)$/;
 
 /** Git options that write a file or run a program; git also accepts them abbreviated. */
 const UNSAFE_GIT_OPTIONS = [
@@ -81,9 +92,9 @@ const READING_FORMS: Readonly<Record<string, RegExp>> = {
 
 const BRANCH_LISTING = /^(--show-current|--all|--remotes|--list|--no-color|-a|-r|-v|-vv)$/;
 
-/** Words after which a command starts. */
 /** Braces bash leaves as written, without `,` or `..`: `HEAD^{commit}`, `stash@{0}`. */
 const LITERAL_BRACES = /\{\w*\}/y;
+/** Words after which a command starts. */
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', 'time']);
 
 interface Word {
@@ -93,6 +104,24 @@ interface Word {
   /** The same, outside quotes: it may become several words. */
   splits: boolean;
 }
+
+/** The simple commands of a line, and apart those inside its `$(…)`. */
+interface Commands {
+  segments: Word[][];
+  substituted: Word[][];
+}
+
+/**
+ * What a variable of the line may hold: anything (only for programs that read whatever their
+ * arguments), a value that is not an option, or also a single word (safe without quotes).
+ */
+const enum Value {
+  Any,
+  NotOption,
+  Word,
+}
+
+type Variables = ReadonlyMap<string, Value>;
 
 /**
  * Whether a shell command only reads, when all Copilot CLI has against it is programs known here to
@@ -110,24 +139,105 @@ export function isReadOnlyShell(command: string, flagged: readonly unknown[]): b
   );
   if (flagged.length === 0 || !known) return false;
 
-  return splitCommands(command)?.every(isSegmentSafe) ?? false;
+  const commands = splitCommands(command);
+  if (!commands) return false;
+  const { segments, substituted } = commands;
+  const variables = readVariables([...segments, ...substituted]);
+  return (
+    segments.every((segment) => isSegmentSafe(segment, variables)) &&
+    // Copilot may not name the programs inside `$(…)`: they must be known here.
+    substituted.every((segment) => isProgramKnown(segment) && isSegmentSafe(segment, variables))
+  );
 }
 
-function isSegmentSafe(segment: readonly Word[]): boolean {
+/** A segment without the keywords before its command. */
+function withoutKeywords(segment: readonly Word[]): readonly Word[] {
   const start = segment.findIndex((word) => !KEYWORDS.has(word.text));
-  const [program, ...args] = start === -1 ? [] : segment.slice(start);
+  return start === -1 ? [] : segment.slice(start);
+}
+
+function isProgramKnown(segment: readonly Word[]): boolean {
+  const program = withoutKeywords(segment)[0]?.text;
+  return (
+    program === undefined ||
+    ['git', 'for', 'done', 'fi'].includes(program) ||
+    READERS.has(program) ||
+    Object.hasOwn(READING_ARGUMENTS, program) ||
+    ASSIGNMENT.test(program)
+  );
+}
+
+/** Whether a segment only sets variables, that no program obeys: `f=src/a.ts`. */
+function isAssignment(words: readonly Word[]): boolean {
+  return words.every((word) => SETTABLE_NAME.test(ASSIGNMENT.exec(word.text)?.[1] ?? ''));
+}
+
+/** The variables a line sets, each with the least safe of its values, wherever it is set. */
+function readVariables(segments: readonly (readonly Word[])[]): Variables {
+  const values: { name: string; word: Word }[] = [];
+  for (const segment of segments) {
+    const words = withoutKeywords(segment);
+    if (words[0]?.text === 'for') {
+      const name = words[1]?.text ?? '';
+      for (const word of words.slice(3)) values.push({ name, word });
+    } else if (isAssignment(words)) {
+      for (const word of words) {
+        const [, name = '', text = ''] = ASSIGNMENT.exec(word.text) ?? [];
+        // The shell does not split the value it assigns.
+        values.push({ name, word: { ...word, text, splits: false } });
+      }
+    }
+  }
+  const variables = new Map(values.map(({ name }) => [name, Value.Word]));
+  // One value may come from another variable: lower them until nothing changes.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const { name, word } of values) {
+      const value = valueOf(word, variables);
+      if (value < (variables.get(name) ?? Value.Any)) {
+        variables.set(name, value);
+        changed = true;
+      }
+    }
+  }
+  return variables;
+}
+
+function valueOf(word: Word, variables: Variables): Value {
+  if (word.expands && word.text.includes('$')) {
+    const value = variableValue(word, variables) ?? Value.Any;
+    return word.splits && value !== Value.Word ? Value.Any : value;
+  }
+  if (!word.expands && /^[\w/.~][\w/.~-]*$/.test(word.text)) return Value.Word;
+  return /^[\w/.~]/.test(word.text) ? Value.NotOption : Value.Any;
+}
+
+/** What the variable of an argument holds; undefined when the line does not set it. */
+function variableValue(word: Word, variables: Variables): Value | undefined {
+  const [, bare, braced] = VARIABLE.exec(word.text) ?? [];
+  return variables.get(bare ?? braced ?? '');
+}
+
+function isSegmentSafe(segment: readonly Word[], variables: Variables): boolean {
+  const words = withoutKeywords(segment);
+  const [program, ...args] = words;
   if (!program) return true;
-  if (program.text === 'git') return isGitRead(args);
+  if (isAssignment(words)) return true;
+  if (program.text === 'git') return isGitRead(args, variables);
   if (Object.hasOwn(READING_ARGUMENTS, program.text)) {
     return (
-      args.every(isArgumentKnown) &&
+      args.every((word) => isArgumentKnown(word, variables)) &&
       (READING_ARGUMENTS[program.text]?.(args.map((word) => word.text)) ?? false)
     );
   }
-  // The values of a loop become arguments: never options (see `isArgumentKnown`).
-  if (program.text === 'for') return args.every((word) => /^[\w/.~]/.test(word.text));
+  // Its values are checked where the variable is used (see `isArgumentKnown`).
+  if (program.text === 'for') {
+    return SETTABLE_NAME.test(args[0]?.text ?? '') && (args.length === 1 || args[1]?.text === 'in');
+  }
   // `printf -v` sets a variable.
-  if (program.text === 'printf' && args[0]?.text.startsWith('-v')) return false;
+  if (program.text === 'printf' && args[0]) {
+    if (args[0].text.startsWith('-v') || !isArgumentKnown(args[0], variables)) return false;
+  }
   // A variable can change what git runs (GIT_EXTERNAL_DIFF, PATH); another program can run git.
   return (
     !/^\w+\+?=/.test(program.text) &&
@@ -139,19 +249,23 @@ function isSegmentSafe(segment: readonly Word[]): boolean {
   );
 }
 
-/** Whether an argument cannot turn into an option: plain, a path with a glob, or a loop's "$dir". */
-function isArgumentKnown(word: Word): boolean {
+/** Whether an argument cannot turn into an option: plain, a path with a glob, or a safe variable. */
+function isArgumentKnown(word: Word, variables: Variables): boolean {
   if (!word.expands) return true;
-  if (word.text.includes('$')) return !word.splits && /^\$\w+(\/[\w./-]*)?$/.test(word.text);
+  if (word.text.includes('$')) {
+    const value = variableValue(word, variables);
+    if (word.splits) return value === Value.Word;
+    return VARIABLE.test(word.text) && value !== Value.Any;
+  }
   return /^[\w/.~]/.test(word.text);
 }
 
 /** `git [-C <dir>] [--no-pager] <subcommand> …`, without its first word. */
-function isGitRead(words: readonly Word[]): boolean {
+function isGitRead(words: readonly Word[], variables: Variables): boolean {
   let rest = words;
   for (;;) {
     if (rest[0]?.text === '-C') {
-      if (!rest[1] || rest[1].splits) return false;
+      if (!rest[1] || (rest[1].splits && !isArgumentKnown(rest[1], variables))) return false;
       rest = rest.slice(2);
     } else if (rest[0]?.text === '--no-pager') {
       rest = rest.slice(1);
@@ -162,7 +276,9 @@ function isGitRead(words: readonly Word[]): boolean {
   const [subcommand, ...args] = rest;
   if (!subcommand || !GIT_READS.has(subcommand.text)) return false;
   // `git remote get-url "$name"`: the value of a variable could be an option.
-  if (args.some((word) => word.expands)) return false;
+  if (args.some((word) => word.expands && variableValue(word, variables) !== Value.Word)) {
+    return false;
+  }
   return areGitArgumentsSafe(
     subcommand.text,
     args.map((word) => word.text),
@@ -186,15 +302,27 @@ function areGitArgumentsSafe(subcommand: string, args: readonly string[]): boole
 }
 
 /** The words of each simple command; null when the text holds something not handled here. */
-function splitCommands(text: string): Word[][] | null {
+function splitCommands(text: string): Commands | null {
+  const parsed = parseCommands(text, 0, false);
+  return parsed && { segments: parsed.segments, substituted: parsed.substituted };
+}
+
+/** Reads from `from` to the end, or when `nested` to the `)` that closes a `$(`. */
+function parseCommands(
+  text: string,
+  from: number,
+  nested: boolean,
+): (Commands & { end: number }) | null {
   const segments: Word[][] = [[]];
+  const substituted: Word[][] = [];
+  let depth = 0;
   let word: Word | null = null;
   let quote: '"' | "'" | null = null;
   const endWord = () => {
     if (word) segments.at(-1)?.push(word);
     word = null;
   };
-  for (let i = 0; i < text.length; i++) {
+  for (let i = from; i < text.length; i++) {
     const char = text.charAt(i);
     const at = (pattern: RegExp): number => {
       pattern.lastIndex = i;
@@ -219,13 +347,30 @@ function splitCommands(text: string): Word[][] | null {
         continue;
       }
       if (at(UNSAFE_EXPANSION) > 0) return null;
+      if (text.startsWith('$(', i)) {
+        const inner = parseCommands(text, i + 2, true);
+        if (!inner) return null;
+        substituted.push(...inner.segments, ...inner.substituted);
+        word ??= { text: '', expands: false, splits: false };
+        word.text += '$()';
+        word.expands = true;
+        if (quote === null) word.splits = true;
+        i = inner.end;
+        continue;
+      }
     }
     if (quote === null && /\s/.test(char) && char !== '\n') {
       endWord();
       continue;
     }
     if (quote === null && /[;|&\n()]/.test(char)) {
+      // An array `a=(…)` or a function `f() …`.
+      if (char === '(' && word !== null) return null;
       endWord();
+      if (char === '(') depth += 1;
+      if (char === ')' && depth-- === 0) {
+        return nested ? { segments, substituted, end: i } : null;
+      }
       segments.push([]);
       continue;
     }
@@ -250,7 +395,7 @@ function splitCommands(text: string): Word[][] | null {
       current.text += char;
     }
   }
-  if (quote !== null) return null;
+  if (quote !== null || nested) return null;
   endWord();
-  return segments;
+  return { segments, substituted, end: text.length };
 }

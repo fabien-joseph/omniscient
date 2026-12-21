@@ -147,6 +147,23 @@ describe('autoApproval: commands', () => {
       'for d in /x/*; do if git -C "$d" rev-parse HEAD >/dev/null 2>&1; then git -C "$d" ls-files | head -40; fi; done',
       ['git rev-parse', 'git ls-files'],
     ],
+    // Variables and `$(…)`, from Fabien's screenshots (names changed).
+    [
+      'cd ~/dev/app/src; f=pay/Auto.java; sed -n 138,170p $f; sed -n 222,340p $f | grep -n "info\\.\\|msg.set(\\(2\\|4\\)" ; grep -rn "class Info" /x/app --include=Info.java | head -2',
+      ['cd', 'sed', 'grep', 'head'],
+    ],
+    [
+      'cd ~/dev/app; cat src/Info.java | head -80; grep -rn "Info\\|info\\.toString\\|mask" src/*.java | grep -v "^src/Info.java" | head -15; f=$(find . -name Dump.java | grep -v target | head -1); echo $f; grep -n -i "pan\\|(2)\\| 2 " $f | head',
+      ['cd', 'cat', 'head', 'grep', 'find', 'echo'],
+    ],
+    [
+      'cd ~/dev/app; sed -n 80,200p Info.java | grep -n "append\\|return" | head -30; grep -rn "\\.log(" A.java | head; sed -n 200,216p util/Dump.java; grep -n "static String mask" -A12 $(find /x/app -name Pan.java | grep -v target | head -1)',
+      ['grep'],
+    ],
+    ['d=/x/app; f=$d/src/a.ts; sed -n 1,5p ${f}; git -C $d log -3 -- $f', ['sed', 'git log']],
+    ['for f in a.ts b.ts; do sed -n 1,5p $f; done', ['sed']],
+    ['for f in $(git -C /x ls-files); do head -3 "/x/$f"; done', ['git ls-files', 'head']],
+    ['echo "$(cat "$(find /x -name a | head -1)")"', ['cat']],
   ])('allows %s', (command, commands) => {
     expect(shell(command, commands)).toBe('once');
   });
@@ -225,6 +242,32 @@ describe('autoApproval: commands', () => {
     ['bash scripts/publish.sh "docs: update" projects/orders', ['bash']],
     ['touch a', ['touch']],
     ['ls > f', []],
+    // Variables and `$(…)` that could hide something.
+    ['f=-i; sed -n 1p $f /x/a', ['sed']],
+    ['f="a -i"; sed -n 1p $f', ['sed']],
+    ['f=a; for x in 1 2; do sed -n 1p $f; f=-i; done', ['sed']],
+    ['d=-delete; f=$d; find /x "$f"', ['find']],
+    ['x="b -delete"; for a in a$x; do find /x $a; done', ['find']],
+    ['f=$(cat /x/a); sed -n 1p "$f"', ['cat', 'sed']],
+    ['sed -n 1p $(cat /x/a)', ['cat', 'sed']],
+    ['f=(-i a); sed -n 1p $f', ['sed']],
+    ['f+=-i; sed -n 1p "$f"', ['sed']],
+    ['o=-v; printf $o f -i; sed -n 1p "$f"', ['printf', 'sed']],
+    [`for p in 'BEGIN {system("rm a")}'; do awk "$p"; done`, ['awk']],
+    ['f=--output=/x/a; git -C /x log $f', ['git log']],
+    ['f=rm; $f a', ['ls']],
+    ['$(echo rm) a', ['echo']],
+    ['PATH=/x/bin; ls', ['ls']],
+    ['path=/x/bin; ls', ['ls']],
+    ['for PATH in /x/bin; do ls; done', ['ls']],
+    ['f=a rm b', ['ls']],
+    ['echo $(rm a)', ['echo']],
+    ['echo "$(ls; rm a)"', ['echo']],
+    ['echo $(ls > a)', ['echo']],
+    ['echo $(echo $(rm a))', ['echo']],
+    ['echo $(ls', ['echo']],
+    ['x=1; echo $((x))', ['echo']],
+    ['x=1; echo $[x]', ['echo']],
   ])('asks for %s', (command, commands) => {
     expect(shell(command, commands)).toBeNull();
   });
