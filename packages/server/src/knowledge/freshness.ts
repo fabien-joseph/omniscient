@@ -76,7 +76,7 @@ const TEST_FILE_PATTERNS = [
 export interface ProjectMap {
   /** Folder name under `projects/`. */
   id: string;
-  /** `id` plus front matter aliases, without duplicates. */
+  /** `id` plus front matter aliases, without duplicates nor words common to other maps. */
   names: string[];
   /** What people call it: the first alias, else the id. */
   title: string;
@@ -149,6 +149,7 @@ export function readMaps(baseDir: string): ProjectMap[] {
   }
 
   const maps: ProjectMap[] = [];
+  const texts = new Map<string, string>();
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const id = entry.name;
@@ -170,6 +171,8 @@ export function readMaps(baseDir: string): ProjectMap[] {
     const commitRead = topLevelValue(parsed.front, 'commit_read') ?? '';
     const repo = topLevelValue(parsed.front, 'repo') ?? '';
 
+    texts.set(id, `${topLevelValue(parsed.front, 'summary') ?? ''}\n${parsed.body}`);
+
     const anchorSet = new Set<string>();
     collectAnchors(parsed.body, anchorSet);
     collectFlowAnchors(path.join(projectDir, 'flows'), anchorSet);
@@ -186,7 +189,20 @@ export function readMaps(baseDir: string): ProjectMap[] {
     });
   }
 
+  for (const map of maps) {
+    map.names = map.names.filter((name) => !isCommonWord(name, map.id, texts));
+  }
   return maps.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * True for an alias that is one word of its project's id and that another map uses too: "payment"
+ * for `ecom-payment` says nothing of the project, unlike "muscu" for `muscu-app`.
+ */
+function isCommonWord(name: string, id: string, texts: ReadonlyMap<string, string>): boolean {
+  const words = id.toLowerCase().split(/[-_]/);
+  if (words.length < 2 || !words.includes(name.toLowerCase())) return false;
+  return [...texts].some(([other, text]) => other !== id && matchesName(text, name));
 }
 
 /**

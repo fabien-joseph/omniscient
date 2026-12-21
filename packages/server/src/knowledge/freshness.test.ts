@@ -159,6 +159,20 @@ describe('readMaps', () => {
   });
 });
 
+describe('aliases that are common words', () => {
+  it('ignores one word of the id when another map uses it, and keeps a distinctive one', () => {
+    const { base } = setupWorkspace();
+    writeMap(base, 'ecom-payment', { aliases: '[Payment, Checkout]' }, 'Takes the money.');
+    writeMap(base, 'muscu-app', { aliases: '[Muscu]' }, 'Workouts.');
+    writeMap(base, 'orders', {}, 'Waits for the payment, see `muscu-app`.');
+    const maps = readMaps(base);
+    expect(mentionedMaps('a customer payment is missing', maps)).toEqual([]);
+    expect(mentionedMaps('the checkout fails', maps).map((m) => m.id)).toEqual(['ecom-payment']);
+    expect(mentionedMaps('in ecom-payment', maps).map((m) => m.id)).toEqual(['ecom-payment']);
+    expect(mentionedMaps('what is new in muscu?', maps).map((m) => m.id)).toEqual(['muscu-app']);
+  });
+});
+
 describe('mentionedMaps', () => {
   const { base } = setupWorkspace();
   const maps: ProjectMap[] = [
